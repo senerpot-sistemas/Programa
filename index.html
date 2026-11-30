@@ -462,6 +462,45 @@
       .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
       .table-scroll .data-tbl { min-width: 560px; }
 
+      /* Proyectos en el celular: una tarjeta por proyecto (orden de las celdas: ID, Nombre, Cliente, Valor, Estado, Ref. SIGO, botones) */
+      .table-scroll .data-tbl.pry-tbl { display: block; min-width: 0; }
+      .pry-tbl thead { display: none; }
+      .pry-tbl tbody { display: block; }
+      .pry-tbl tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; align-items: center; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+      .pry-tbl td { display: block; padding: 0; border: 0; overflow: visible; overflow-wrap: anywhere; }
+      .pry-tbl td:nth-child(1) { grid-column: 1; grid-row: 1; font-size: 12px; color: #64748B; }
+      .pry-tbl td:nth-child(5) { grid-column: 2; grid-row: 1; justify-self: end; }
+      .pry-tbl td:nth-child(2) { grid-column: 1 / -1; font-size: 14px; font-weight: 700; line-height: 1.35; }
+      .pry-tbl td:nth-child(3) { grid-column: 1 / -1; color: #334155; }
+      .pry-tbl td:nth-child(4) { grid-column: 1; font-size: 15px; font-weight: 700; color: var(--primary); }
+      .pry-tbl td:nth-child(6) { grid-column: 2; justify-self: end; font-size: 12px; color: #64748B; }
+      .pry-tbl td:nth-child(6)::before { content: 'SIGO: '; }
+      .pry-tbl td:nth-child(7) { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 6px; }
+      .pry-tbl td:nth-child(7) button { flex: 1; min-height: 40px; }
+      .pry-tbl td[colspan] { grid-column: 1 / -1; text-align: center; }
+
+      /* Compras en el celular (celdas: Categoría, Descripción, UN, Cant., Proveedor, P. Compra, Proyecto, botones) */
+      .table-scroll .data-tbl.alm-tbl { display: block; min-width: 0; }
+      .alm-tbl thead { display: none; }
+      .alm-tbl tbody { display: block; }
+      .alm-tbl tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: row dense; gap: 5px 10px; align-items: center; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+      .alm-tbl td { display: block; padding: 0; border: 0; overflow: visible; overflow-wrap: anywhere; text-align: left; }
+      .alm-tbl td:nth-child(1) { grid-column: 1; grid-row: 1; justify-self: start; }
+      .alm-tbl td:nth-child(6) { grid-column: 2; grid-row: 1; justify-self: end; font-size: 15px; font-weight: 700; color: var(--primary); }
+      .alm-tbl td:nth-child(2) { grid-column: 1 / -1; font-size: 14px; font-weight: 700; line-height: 1.35; }
+      .alm-tbl td:nth-child(4) { grid-column: 1; }
+      .alm-tbl td:nth-child(4)::before { content: 'Cantidad: '; color: #64748B; }
+      .alm-tbl td:nth-child(3) { grid-column: 2; justify-self: end; }
+      .alm-tbl td:nth-child(3)::before { content: 'Unidad: '; color: #64748B; }
+      .alm-tbl td:nth-child(5) { grid-column: 1 / -1; color: #334155; }
+      .alm-tbl td:nth-child(5)::before { content: 'Proveedor: '; color: #64748B; }
+      .alm-tbl td:nth-child(7) { grid-column: 1 / -1; color: #334155; }
+      .alm-tbl td:nth-child(7)::before { content: 'Proyecto: '; color: #64748B; }
+      .alm-tbl td:nth-child(8) { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 6px; }
+      .alm-tbl td:nth-child(8) button { flex: 1; min-height: 40px; }
+      .alm-tbl td[colspan] { grid-column: 1 / -1; text-align: center; }
+      .alm-tbl td[colspan]::before { content: none; }
+
       .content { padding: 12px; }
       .paper { padding: 16px; }
     }
@@ -1248,7 +1287,7 @@
             <span id="pry-resumen-vista" style="font-size:12.5px;color:#64748B;align-self:center;margin-left:10px;"></span>
           </div>
           <div class="table-scroll">
-          <table class="data-tbl">
+          <table class="data-tbl pry-tbl">
             <thead><tr><th style="width:110px">ID</th><th>Nombre</th><th>Cliente</th><th style="width:120px">Valor</th><th style="width:110px">Estado</th><th>Ref. SIGO</th><th style="width:180px"></th></tr></thead>
             <tbody id="pry-tbody"></tbody>
           </table>
@@ -1521,7 +1560,7 @@
           <button class="btn-primary-sm" onclick="ALMACEN.abrirModal()">➕ Nueva compra</button>
         </div>
         <div class="table-scroll">
-        <table class="data-tbl">
+        <table class="data-tbl alm-tbl">
           <thead><tr><th style="width:110px">Categoría</th><th>Descripción</th><th style="width:50px">UN</th><th style="width:60px" class="text-right">Cant.</th><th>Proveedor</th><th style="width:110px" class="text-right">P. Compra</th><th>Proyecto</th><th style="width:180px"></th></tr></thead>
           <tbody id="alm-tbody"></tbody>
         </table>
