@@ -660,6 +660,7 @@ const OFERTAS = {
     const tr    = document.createElement('tr');
     tr.innerHTML = `
       <td><input type="text" class="act-tipo"  value="${data?.tipo  || 'PAD MOUNTED'}"></td>
+      <td><input type="number" class="act-cant" min="1" step="1" value="${data?.cantidad || 1}" aria-label="Cantidad de equipos"></td>
       <td><input type="text" class="act-marca" value="${data?.marca || ''}" placeholder="(Opcional)"></td>
       <td><input type="text" class="act-kva"   value="${data?.kva   || ''}" placeholder="KVA"></td>
       <td><input type="text" class="act-serie" value="${data?.serie || ''}" placeholder="Serie"></td>
@@ -764,6 +765,12 @@ const OFERTAS = {
     this.calcularTotales();
   },
 
+  pintarDescuento(desc, neto, error) {
+    document.querySelectorAll('.desc-line').forEach(el => el.style.display = desc > 0 ? '' : 'none');
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    set('of-desc-val', '− ' + UI.moneda(desc)); set('of-subdesc-val', UI.moneda(neto)); set('of-desc-aviso', error || '');
+  },
+
   // Contratos por AIU: el IVA solo aplica sobre el componente de Utilidad,
   // no sobre el costo directo ni sobre Administración/Imprevistos — así
   // quedaron ya las cuentas del PUC (41652001/02/03 y 24080211 "IVA 19%
@@ -773,6 +780,10 @@ const OFERTAS = {
     let sub = 0;
     document.querySelectorAll('.inp-total').forEach(i => sub += parseFloat(i.value || 0));
     document.getElementById('of-subtotal').textContent = UI.moneda(sub);
+    let desc = Math.max(0, Math.round(parseFloat(document.getElementById('of-descuento')?.value) || 0)), descError = '';
+    if (desc > 0 && desc >= sub) { descError = 'El descuento debe ser menor que el subtotal.'; desc = 0; }
+    sub = sub - desc;
+    this.pintarDescuento(desc, sub, descError);
 
     const aiuOn = document.getElementById('of-aiu-check')?.checked;
     let iva, total;
@@ -891,8 +902,9 @@ const OFERTAS = {
     document.querySelectorAll('#of-tbody-activos tr').forEach(tr => {
       const marca = tr.querySelector('.act-marca').value;
       const kva   = tr.querySelector('.act-kva').value;
-      if (marca || kva) activosLista.push({
-        tipo: tr.querySelector('.act-tipo').value, marca, kva,
+      const cantidad = Math.max(1, Math.round(parseFloat(tr.querySelector('.act-cant')?.value) || 1));
+      if (marca || kva || cantidad > 1) activosLista.push({
+        tipo: tr.querySelector('.act-tipo').value, cantidad, marca, kva,
         serie: tr.querySelector('.act-serie').value, voltaje: tr.querySelector('.act-volt').value
       });
     });
@@ -910,6 +922,7 @@ const OFERTAS = {
       });
     });
     const datos = {
+      descuento:    Math.max(0, Math.round(parseFloat(document.getElementById('of-descuento')?.value) || 0)),
       fechaHeader:  document.getElementById('of-fecha').value,
       consecutivo:  document.getElementById('of-consecutivo').value,
       cliente,
@@ -1054,6 +1067,7 @@ const OFERTAS = {
     data.items?.forEach(it => this.addFila({ cod: it.codigo, desc: it.descripcion, val: it.unitario, cant: it.cantidad,
       iva: it.tratamiento === 'EXCLUIDO' || it.tratamiento === 'EXENTO' ? it.tratamiento : String(it.tarifaIva || 19), fundamento: it.fundamento, soporte: it.soporte, hasta: it.soporteVigenteHasta }));
 
+    set('of-descuento', data.descuento || '');
     const aiu = data.aiu || {};
     document.getElementById('of-aiu-check').checked = !!aiu.activo;
     set('of-aiu-a', aiu.pctAdmin       ?? 9);

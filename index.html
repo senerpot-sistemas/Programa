@@ -874,7 +874,7 @@
                 <div class="wz-card-h" id="wz-act-titulo">Equipos o activos del cliente</div>
                 <div class="table-scroll">
                 <table class="data-tbl wz-tbl">
-                  <thead><tr><th id="wz-act-th-tipo">Equipo</th><th id="wz-act-th-marca">Marca</th><th id="wz-act-th-kva" style="width:110px">Capacidad (kVA, si aplica)</th><th id="wz-act-th-serie">Serie</th><th id="wz-act-th-volt">Tensión (V)</th><th style="width:50px"></th></tr></thead>
+                  <thead><tr><th id="wz-act-th-tipo">Equipo</th><th id="wz-act-th-cant" style="width:90px">Cantidad</th><th id="wz-act-th-marca">Marca</th><th id="wz-act-th-kva" style="width:110px">Capacidad (kVA, si aplica)</th><th id="wz-act-th-serie">Serie</th><th id="wz-act-th-volt">Tensión (V)</th><th style="width:50px"></th></tr></thead>
                   <tbody id="of-tbody-activos"></tbody>
                 </table>
                 </div>
@@ -963,9 +963,12 @@
                   <div class="field-group"><label>Imprevistos %</label><input type="number" id="of-aiu-i" value="6" step="0.01" onchange="OFERTAS.calcularTotales(); WIZ.alCambiar()"></div>
                   <div class="field-group"><label>Utilidad %</label><input type="number" id="of-aiu-u" value="4" step="0.01" onchange="OFERTAS.calcularTotales(); WIZ.alCambiar()"></div>
                 </div>
+                <div class="field-group" style="max-width:340px;margin:10px 0;"><label for="of-descuento">Descuento general al cliente ($, antes de IVA)</label><input type="number" id="of-descuento" min="0" step="1000" placeholder="Ej.: 300000 (vacío = sin descuento)" oninput="OFERTAS.calcularTotales(); WIZ.alCambiar()"><div id="of-desc-aviso" style="font-size:12px;color:#B91C1C;"></div></div>
                 <div class="totals-section wz-totals">
                   <div class="totals-grid">
                     <span id="of-subtotal-label">Subtotal:</span><span id="of-subtotal">$ 0</span>
+                    <span class="desc-line" id="of-desc-row" style="display:none;color:#2E7D32;font-weight:700;">Descuento:</span><span class="desc-line" id="of-desc-val" style="display:none;color:#2E7D32;font-weight:700;">$ 0</span>
+                    <span class="desc-line" id="of-subdesc-row" style="display:none;">Subtotal con descuento:</span><span class="desc-line" id="of-subdesc-val" style="display:none;">$ 0</span>
                     <span class="aiu-line" id="of-aiu-row-a" style="display:none;">Administración:</span><span class="aiu-line" id="of-aiu-val-a" style="display:none;">$ 0</span>
                     <span class="aiu-line" id="of-aiu-row-i" style="display:none;">Imprevistos:</span><span class="aiu-line" id="of-aiu-val-i" style="display:none;">$ 0</span>
                     <span class="aiu-line" id="of-aiu-row-u" style="display:none;">Utilidad:</span><span class="aiu-line" id="of-aiu-val-u" style="display:none;">$ 0</span>
@@ -1747,10 +1750,10 @@
 
 <script src="js/api.js?v=20261123e"></script>
 <script src="js/auth.js?v=20261123e"></script>
-<script src="js/ofertas.js?v=20261113c"></script>
-<script src="js/ofertas_nodia.js?v=20261113b"></script>
+<script src="js/ofertas.js?v=20261130a"></script>
+<script src="js/ofertas_nodia.js?v=20261130a"></script>
 <script src="js/oferta_wizard.js?v=w4"></script>
-<script src="js/oferta_wizard_mejoras.js?v=m2"></script>
+<script src="js/oferta_wizard_mejoras.js?v=20261130a"></script>
 <script src="js/pvsyst.js?v=s4"></script>
 <script src="js/oferta_solar.js?v=s7"></script>
 <script src="js/historial_ui.js?v=h4"></script>

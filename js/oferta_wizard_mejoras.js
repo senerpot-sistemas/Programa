@@ -182,6 +182,7 @@
     });
     OFERTAS.limpiarCliente(); if (this.limpiarSolar) { $('wz-solar-json').value = ''; this.leerSolar(); }
     ['of-tbody-activos', 'of-tbody-alcance', 'of-tbody-items', 'of-nd-tbody-pagos'].forEach(id => { const t = $(id); if (t) t.innerHTML = ''; });
+    if ($('of-descuento')) $('of-descuento').value = '';
     OFERTAS.addActivo(); OFERTAS.addAlcance(); OFERTAS.toggleAIU(); OFERTAS.calcularTotales();
     if (typeof OFERTAS_NODIA !== 'undefined') { OFERTAS_NODIA.cambiarFormato(); OFERTAS_NODIA.refrescarSoporte && OFERTAS_NODIA.refrescarSoporte(); OFERTAS_NODIA.pintarPagos(); }
     this.fotoManual = false; this.cambiarClase(true); OFERTAS.sugerirConsecutivoPorTipo(true); this.descartarLocal();

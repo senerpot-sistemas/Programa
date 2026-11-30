@@ -10,7 +10,7 @@
  */
 const NODIA_CALC = {
   // ítems: [{ cantidad, unitario, iva }]  iva = '19' | '5' | 'EXCLUIDO' | 'EXENTO'.  aiu: { activo, pctAdmin, pctImprevistos, pctUtilidad }
-  presupuesto(items, aiu) {
+  presupuesto(items, aiu, descuento) {
     const base = {}; let subtotal = 0, noGravado = 0, hayDistinto = false;
     items.forEach(it => {
       const tot = Math.round((parseFloat(it.cantidad) || 0) * (parseFloat(it.unitario) || 0)); subtotal += tot;
@@ -18,15 +18,26 @@ const NODIA_CALC = {
       if (v === 'EXCLUIDO' || v === 'EXENTO') { noGravado += tot; hayDistinto = true; }
       else { const t = Number(v) || 19; base[t] = (base[t] || 0) + tot; if (t !== 19) hayDistinto = true; }
     });
-    const r = { subtotal, noGravado, mixto: hayDistinto, ivaPorTarifa: [], aiu: null };
+    // Descuento general antes de IVA (misma regla que el servidor: NodiaDocs.calcPresupuesto)
+    let desc = Math.round(Number(descuento) || 0), descError = '';
+    if (desc < 0) { descError = 'El descuento no puede ser negativo.'; desc = 0; }
+    if (desc > 0 && desc >= subtotal) { descError = 'El descuento debe ser menor que el subtotal.'; desc = 0; }
+    const neto = subtotal - desc;
+    if (desc > 0 && !(aiu && aiu.activo)) {
+      const partes = Object.keys(base).map(t => ({ t, v: base[t] })); if (noGravado > 0) partes.push({ t: null, v: noGravado });
+      partes.sort((a, b) => b.v - a.v);
+      let ac = 0; partes.forEach((p, k) => { if (k > 0) { p.n = Math.round(p.v * neto / subtotal); ac += p.n; } }); if (partes.length) partes[0].n = neto - ac;
+      partes.forEach(p => { if (p.t === null) noGravado = p.n; else base[p.t] = p.n; });
+    }
+    const r = { descuento: desc, descError, subtotalNeto: neto, subtotal, noGravado, mixto: hayDistinto, ivaPorTarifa: [], aiu: null };
     if (aiu && aiu.activo) {
       const pA = parseFloat(aiu.pctAdmin) || 0, pI = parseFloat(aiu.pctImprevistos) || 0, pU = parseFloat(aiu.pctUtilidad) || 0;
-      const vA = Math.round(subtotal * pA / 100), vI = Math.round(subtotal * pI / 100), vU = Math.round(subtotal * pU / 100);
-      r.aiu = { pA, pI, pU, vA, vI, vU, subtotalAIU: subtotal + vA + vI + vU };
+      const vA = Math.round(neto * pA / 100), vI = Math.round(neto * pI / 100), vU = Math.round(neto * pU / 100);
+      r.aiu = { pA, pI, pU, vA, vI, vU, subtotalAIU: neto + vA + vI + vU };
       r.iva = Math.round(vU * 19 / 100); r.ivaPorTarifa.push({ tarifa: 19, base: vU, iva: r.iva }); r.total = r.aiu.subtotalAIU + r.iva;
     } else {
       let iva = 0; Object.keys(base).map(Number).sort((a, b) => b - a).forEach(t => { const v = Math.round(base[t] * t / 100); iva += v; r.ivaPorTarifa.push({ tarifa: t, base: base[t], iva: v }); });
-      r.iva = iva; r.total = subtotal + iva;
+      r.iva = iva; r.total = neto + iva;
     }
     return r;
   },
@@ -71,8 +82,9 @@ const OFERTAS_NODIA = {
   itemsParaCalculo() { return this.filasItems().map(tr => ({ cantidad: tr.querySelector('.inp-cant').value, unitario: tr.querySelector('.inp-val').value, iva: tr.querySelector('.inp-iva')?.value || '19' })); },
   aiuActual() { return { activo: this.el('of-aiu-check')?.checked, pctAdmin: this.el('of-aiu-a')?.value, pctImprevistos: this.el('of-aiu-i')?.value, pctUtilidad: this.el('of-aiu-u')?.value }; },
   totales() {
-    const r = NODIA_CALC.presupuesto(this.itemsParaCalculo(), this.aiuActual()), set = (id, v) => { const e = this.el(id); if (e) e.textContent = v; };
+    const r = NODIA_CALC.presupuesto(this.itemsParaCalculo(), this.aiuActual(), this.el('of-descuento')?.value), set = (id, v) => { const e = this.el(id); if (e) e.textContent = v; };
     set('of-subtotal', UI.moneda(r.subtotal));
+    OFERTAS.pintarDescuento(r.descuento, r.subtotalNeto, r.descError);
     if (r.aiu) {
       set('of-aiu-row-a', `Administración (${r.aiu.pA}%):`); set('of-aiu-row-i', `Imprevistos (${r.aiu.pI}%):`); set('of-aiu-row-u', `Utilidad (${r.aiu.pU}%):`);
       set('of-aiu-val-a', UI.moneda(r.aiu.vA)); set('of-aiu-val-i', UI.moneda(r.aiu.vI)); set('of-aiu-val-u', UI.moneda(r.aiu.vU)); set('of-aiu-val-sub', UI.moneda(r.aiu.subtotalAIU));
@@ -151,6 +163,7 @@ const OFERTAS_NODIA = {
     const e = [], d = parseInt(this.el('of-nd-vigencia').value, 10);
     if (!(d >= 1 && d <= 365)) e.push('Indica la vigencia de la oferta en días (1 a 365).');
     const r = this.totales(), p = this.pagos();
+    if (r.descError) e.push(r.descError);
     if (p.length) NODIA_CALC.validarPagos(r.total, p.map(x => x.pct || 0)).forEach(x => e.push(x));
     this.filasItems().forEach((tr, i) => { const v = tr.querySelector('.inp-iva')?.value; if (v === 'EXCLUIDO' || v === 'EXENTO') { if (!(tr.dataset.fundamento || '').trim() || !(tr.dataset.soporte || '').trim()) e.push(`El ítem ${i + 1} (${v === 'EXCLUIDO' ? 'excluido' : 'exento'} de IVA) necesita fundamento legal y documento de soporte.`); } });
     if (r.aiu && r.mixto) e.push('El AIU no se combina con IVA distinto por partida: use una sola modalidad.');
