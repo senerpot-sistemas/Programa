@@ -20,7 +20,7 @@ const AUTH = {
     GERENTE_ADMINISTRATIVO: ['home','panel','ofertas','proyectos','contabilidad','almacen','reportes'],   // todo menos Usuarios
     COMERCIAL:      ['home','panel','ofertas','proyectos'],
     ADMINISTRATIVO: ['home','panel','contabilidad','almacen','reportes'],
-    TECNICO:        ['home','proyectos','almacen','informes'],
+    TECNICO:        ['home','proyectos','almacen'],
     INGENIERIA:     ['home','panel','ofertas','proyectos','almacen','informes']
   },
 
@@ -87,6 +87,23 @@ const AUTH = {
     document.querySelectorAll('[data-modulo]').forEach(el => {
       el.style.display = permitidos.includes(el.dataset.modulo) ? '' : 'none';
     });
+  },
+
+  // NODIA Informes (app aparte). Quien ya tiene sesión aquí entra sin escribir la clave: el servidor da un código de un solo uso (90 s)
+  // y Informes lo cambia por su propia sesión. Solo Administrador e Ingeniería. Si algo falla, abre Informes con su ingreso normal.
+  URL_INFORMES: 'https://script.google.com/macros/s/AKfycbyrq3sbXgNzWG6om3sWYwniKRW90dIlehgPrzyMdgwIbXeVw9SVipiFTwQNB2taG56CKQ/exec?app=informes',
+  async abrirInformes() {
+    const w = window.open('about:blank', '_blank');   // se abre ya, antes de esperar al servidor, para que el navegador no la bloquee
+    if (!w) { UI.toast('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.', 'warn'); return; }
+    let url = this.URL_INFORMES;
+    try {
+      const r = await API.call('informesEnlace');
+      if (r && /^[0-9a-f]{64}$/.test(r.ticket || '')) url += '&t=' + r.ticket;
+    } catch (e) {
+      UI.toast('Se abrió Informes, pero tendrás que ingresar con tu usuario y contraseña.', 'warn');
+    }
+    try { w.opener = null; } catch (e) { /* sin acceso: no importa */ }
+    w.location.href = url;
   },
 
   async login() {
