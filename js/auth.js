@@ -16,12 +16,12 @@ const AUTH = {
 
   // Qué módulos (data-modulo en el HTML) puede ver cada rol.
   MODULOS_POR_ROL: {
-    ADMINISTRADOR:  ['home','panel','ofertas','proyectos','contabilidad','almacen','reportes','usuarios'],
+    ADMINISTRADOR:  ['home','panel','ofertas','proyectos','contabilidad','almacen','reportes','usuarios','informes','campo'],
     GERENTE_ADMINISTRATIVO: ['home','panel','ofertas','proyectos','contabilidad','almacen','reportes'],   // todo menos Usuarios
     COMERCIAL:      ['home','panel','ofertas','proyectos'],
     ADMINISTRATIVO: ['home','panel','contabilidad','almacen','reportes'],
-    TECNICO:        ['home','proyectos','almacen'],
-    INGENIERIA:     ['home','panel','ofertas','proyectos','almacen']
+    TECNICO:        ['home','proyectos','almacen','informes','campo'],
+    INGENIERIA:     ['home','panel','ofertas','proyectos','almacen','informes','campo']
   },
 
   init() {
