@@ -91,14 +91,16 @@ const AUTH = {
 
   // NODIA Informes (app aparte). Quien ya tiene sesión aquí entra sin escribir la clave: el servidor da un código de un solo uso (90 s)
   // y Informes lo cambia por su propia sesión. Solo Administrador e Ingeniería. Si algo falla, abre Informes con su ingreso normal.
-  URL_INFORMES: 'https://script.google.com/macros/s/AKfycbyrq3sbXgNzWG6om3sWYwniKRW90dIlehgPrzyMdgwIbXeVw9SVipiFTwQNB2taG56CKQ/exec?app=informes',
+  URL_INFORMES: 'https://nodia.com.co/informes/',   // página estática de Informes (sale de GitHub, como NODIA y Campo)
+  API_INFORMES: 'https://script.google.com/macros/s/AKfycbyrq3sbXgNzWG6om3sWYwniKRW90dIlehgPrzyMdgwIbXeVw9SVipiFTwQNB2taG56CKQ/exec',          // servidor de Informes: solo para despertarlo mientras se abre la página
   async abrirInformes() {
     const w = window.open('about:blank', '_blank');   // se abre ya, antes de esperar al servidor, para que el navegador no la bloquee
     if (!w) { UI.toast('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.', 'warn'); return; }
     let url = this.URL_INFORMES;
+    try { fetch(this.API_INFORMES, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'infPing' }) }).catch(() => {}); } catch (e) { /* solo es un aviso previo */ }
     try {
       const r = await API.call('informesEnlace');
-      if (r && /^[0-9a-f]{64}$/.test(r.ticket || '')) url += '&t=' + r.ticket;
+      if (r && /^[0-9a-f]{64}$/.test(r.ticket || '')) url += '?t=' + r.ticket;
     } catch (e) {
       UI.toast('Se abrió Informes, pero tendrás que ingresar con tu usuario y contraseña.', 'warn');
     }
