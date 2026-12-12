@@ -53,6 +53,16 @@ const PROYECTOS = {
     if (!tbody) return;
     tbody.innerHTML = '';
     let lista = [...(this.DB.proyectos || [])].reverse();
+    // Filtro por cliente: se combina con el de estado; no distingue mayúsculas ni tildes y basta una parte del nombre.
+    const plano = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const opciones = document.getElementById('pry-clientes-filtro');
+    if (opciones) {
+      const nombres = new Map(); lista.forEach(p => { if (plano(p.CLIENTE)) nombres.set(plano(p.CLIENTE), String(p.CLIENTE).trim()); });
+      opciones.innerHTML = '';
+      [...nombres.values()].sort((a, b) => a.localeCompare(b, 'es')).forEach(n => { const o = document.createElement('option'); o.value = n; opciones.appendChild(o); });
+    }
+    const cliente = plano(document.getElementById('pry-filtro-cliente')?.value);
+    if (cliente) lista = lista.filter(p => plano(p.CLIENTE).includes(cliente));
     // Vista por defecto «ACTIVOS»: lo facturado y lo cobrado ya no estorba; se ve con el filtro «Facturados y cobrados» o «Todos los estados».
     const FUERA = ['FACTURADO', 'COBRADO'];
     const nFuera = lista.filter(p => FUERA.includes(p.ESTADO)).length;
@@ -66,7 +76,7 @@ const PROYECTOS = {
         : (filtroEstado === 'FACTURADOS_COBRADOS' ? '<b>' + lista.length + '</b> facturados o cobrados — <a href="#" onclick="PROYECTOS.verActivos();return false;">volver a los activos</a>' : '<b>' + lista.length + '</b> proyectos');
     }
     if (!lista.length) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#888;">' + (filtroEstado === 'ACTIVOS' ? 'No hay proyectos activos.' : filtroEstado === 'FACTURADOS_COBRADOS' ? 'No hay proyectos facturados ni cobrados.' : 'No hay proyectos. Crea uno nuevo.') + '</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#888;">' + (cliente ? 'No hay proyectos de ese cliente con este filtro de estado.' : filtroEstado === 'ACTIVOS' ? 'No hay proyectos activos.' : filtroEstado === 'FACTURADOS_COBRADOS' ? 'No hay proyectos facturados ni cobrados.' : 'No hay proyectos. Crea uno nuevo.') + '</td></tr>';
       return;
     }
     // Números repetidos: se marcan y se corrigen aquí; «Ver» y «Cambiar estado» actuarían sobre el otro.

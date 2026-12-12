@@ -1275,6 +1275,8 @@
               <option>POR_INICIAR</option><option>EN_PROGRESO</option><option>PAUSADO</option>
               <option>TERMINADO</option><option>FACTURADO</option><option>COBRADO</option>
             </select>
+            <input type="search" id="pry-filtro-cliente" list="pry-clientes-filtro" oninput="PROYECTOS.filtrar()" class="search-bar" style="flex:0 0 260px;" placeholder="Filtrar por cliente…" autocomplete="off">
+            <datalist id="pry-clientes-filtro"></datalist>
             <span id="pry-resumen-vista" style="font-size:12.5px;color:#64748B;align-self:center;margin-left:10px;"></span>
           </div>
           <div class="table-scroll">
@@ -1790,7 +1792,7 @@
 <script src="js/contabilidad.js?v=20261113b"></script>
 <script src="js/siigo_lector.js?v=g1"></script>
 <script src="js/siigo_ui.js?v=g1"></script>
-<script src="js/modulos.js?v=20261212b"></script>
+<script src="js/modulos.js?v=20261212c"></script>
 
 <style>
   /* KPI cards */
