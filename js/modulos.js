@@ -268,9 +268,8 @@ const PROYECTOS = {
             <button class="btn-icon" style="color:var(--primary)" onclick="PROYECTOS.guardarResponsable('${id}',this)" title="Guardar responsable">✓</button>
           </div>
         </div>
-        <div><div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Inicio</div><div>${p.FECHA_INICIO||'—'}</div></div>
-        <div><div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Fin</div><div>${p.FECHA_FIN||'—'}</div></div>
       </div>
+      ${this.bloqueFechas(p, id)}
       ${p.NOTAS ? `<div style="background:#f9fafb;padding:10px;border-radius:6px;font-size:13px;margin-bottom:14px;"><b>Notas:</b> ${p.NOTAS}</div>` : ''}
       <div style="border-top:1px solid var(--border);padding-top:14px;margin-bottom:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -319,6 +318,48 @@ const PROYECTOS = {
     this.cargarComentarios(id);
     this._abriendoDetalle = false;
     if (btn) UI.spinIcon(btn, false);
+  },
+
+  // Fechas reales: un proyecto puede registrarse o actualizarse semanas después de aprobado, iniciado o terminado.
+  _isoDeFecha(v) {
+    const s = String(v || '').trim(); let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
+    if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+    m = /^\d{4}-\d{2}-\d{2}/.exec(s); return m ? m[0] : '';
+  },
+  bloqueFechas(p, id) {
+    const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+    const campo = (inputId, rotulo, valor) => '<label style="flex:1;min-width:140px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">' + rotulo +
+      '<input type="date" id="' + inputId + '" max="' + hoy + '" value="' + this._isoDeFecha(valor) + '" data-antes="' + this._isoDeFecha(valor) + '" style="display:block;width:100%;margin-top:4px;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:13px;"></label>';
+    const puede = typeof AUTH === 'undefined' || ['ADMINISTRADOR', 'TECNICO', 'INGENIERIA'].includes(AUTH.rol);
+    return '<div style="border-top:1px solid var(--border);padding-top:14px;margin-bottom:14px;"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">' +
+      campo('pry-f-creacion', 'Aprobado / creado', p.FECHA_CREACION) + campo('pry-f-inicio', 'Inicio', p.FECHA_INICIO) + campo('pry-f-fin', 'Fin', p.FECHA_FIN) +
+      (puede ? '<button class="btn-primary-sm" onclick="PROYECTOS.guardarFechas(\'' + id + '\',this)">Guardar fechas</button>' : '') +
+      '</div><div style="font-size:11px;color:#888;margin-top:4px;">Si se aprobó, inició o terminó antes, ponga la fecha real.</div></div>';
+  },
+
+  async guardarFechas(id, btn) {
+    if (this._guardandoFechas) return;
+    const p = (this.DB.proyectos || []).find(x => x.ID_PROYECTO === id);
+    if (!p) return;
+    const datos = {};   // solo se envía lo que cambió
+    [['fechaCreacion', 'pry-f-creacion'], ['fechaInicio', 'pry-f-inicio'], ['fechaFin', 'pry-f-fin']].forEach(([k, el]) => {
+      const i = document.getElementById(el); if (i && i.value && i.value !== i.dataset.antes) datos[k] = i.value;
+    });
+    if (!Object.keys(datos).length) { UI.toast('No ha cambiado ninguna fecha', 'warn'); return; }
+    const ini = document.getElementById('pry-f-inicio').value, fin = document.getElementById('pry-f-fin').value;
+    if (ini && fin && fin < ini) { UI.toast('La fecha de fin no puede ser anterior a la de inicio', 'warn'); return; }
+    this._guardandoFechas = true;
+    if (btn) btn.disabled = true;
+    try {
+      const res = await API.call('actualizarEstadoProyecto', Object.assign({ id, estado: p.ESTADO }, datos));
+      if (!res.exito) { UI.toast(res.error, 'err'); return; }
+      Store.upsert(this.DB.proyectos, res.data);
+      DatosERP.invalidar();
+      ['pry-f-creacion', 'pry-f-inicio', 'pry-f-fin'].forEach(el => { const i = document.getElementById(el); if (i) i.dataset.antes = i.value; });
+      this.renderTabla(document.getElementById('pry-filtro-estado')?.value || '');
+      UI.toast('Fechas guardadas', 'ok');
+    } catch(e) { UI.toast(e.message, 'err'); }
+    finally { this._guardandoFechas = false; if (btn) btn.disabled = false; }
   },
 
   // Costo real del proyecto — suma en memoria de las compras del módulo

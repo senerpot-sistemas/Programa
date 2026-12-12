@@ -168,6 +168,7 @@ const HX = {
     if (libre && f.en === 'E') h += b('Registrar seguimiento', `HX.dlgSeguimiento('${q}')`) + b('Reprogramar seguimiento', `HX.dlgReprogramar('${q}')`);
     if (libre && f.en === 'E') h += b('Registrar un nuevo envío (otra versión)', `HX.dlgEnvio('${q}', true)`);
     if (gen && !f.ar) h += b('Marcar como aprobada', `HX.decidir('${q}','APROBADA')`) + b('Marcar como rechazada', `HX.decidir('${q}','RECHAZADA')`);
+    if (f.e === 'APROBADA' || f.e === 'RECHAZADA') h += b('Corregir fecha de ' + (f.e === 'APROBADA' ? 'aprobación' : 'rechazo') + '…', `HX.dlgDecision('${q}','${f.e}',true)`);
     if (priv && libre) h += b('Cerrar la oferta…', `HX.dlgCerrar('${q}')`);
     if (priv && f.ci) h += b('Reabrir la oferta…', `HX.dlgMotivo('${q}','histReabrir','Reabrir la oferta','Reabrir')`);
     if (priv) h += f.ar ? b('Desarchivar…', `HX.dlgMotivo('${q}','histDesarchivar','Desarchivar la oferta','Desarchivar')`) : b('Archivar…', `HX.dlgMotivo('${q}','histArchivar','Archivar la oferta (no toca el documento ni su validación)','Archivar')`);
@@ -209,7 +210,19 @@ const HX = {
   okMotivo(id, btn) { const m = this.$('hx-f-mot').value.trim(); if (!m) { UI.toast('El motivo es obligatorio', 'warn'); return; } this.enviar(btn, this._accionMotivo, { id, motivo: m }, 'Hecho'); },
   dlgClase(id) { const f = this.fila(id); this._op = null; this.modal('Clase de servicio de ' + id, '<p class="hx-nota">' + (f.co === 'S' ? 'La clase actual es una <b>sugerencia</b> y aún no está confirmada.' : 'Confirme o corrija la clase.') + '</p>' + this.selector('hx-f-clase', 'Clase', this.CLASES) + this.boton('Confirmar clase', `HX.okClase('${this.esc(id)}',this)`)); if (f.cl) this.$('hx-f-clase').value = f.cl; },
   okClase(id, btn) { this.enviar(btn, 'histConfirmarClase', { id, clase: this.$('hx-f-clase').value }, 'Clase confirmada'); },
-  async decidir(id, estado) { this.cerrar(); await OFERTAS.actualizarEstadoOfertaUI(id, estado); await this.cargar(false); this.cargarAvisos(); },
+  decidir(id, estado) { this.dlgDecision(id, estado); },
+  /** Pide la fecha real en que el cliente aprobó o rechazó (por defecto hoy; puede ser anterior, nunca futura). */
+  dlgDecision(id, estado, corregir) {
+    const que = estado === 'APROBADA' ? 'aprobación' : 'rechazo';
+    this.modal((corregir ? 'Corregir fecha de ' + que : 'Marcar como ' + estado.toLowerCase()) + ' — ' + id,
+      '<p class="hx-nota">' + (corregir ? 'Escriba la fecha en que el cliente realmente decidió. El estado de la oferta no cambia.' : '¿Cuándo decidió el cliente? Si fue antes, cambie la fecha.') + '</p>' + this.campo('hx-f-fecha', 'Fecha de ' + que, 'date', 'max="' + this.hoy() + '" value="' + this.hoy() + '"') +
+      this.boton(corregir ? 'Guardar fecha' : (estado === 'APROBADA' ? 'Aprobar' : 'Rechazar'), `HX.okDecision('${this.esc(id)}','${estado}',${corregir ? 'true' : 'false'})`));
+  },
+  async okDecision(id, estado, corregir) {
+    const fecha = this.$('hx-f-fecha').value;
+    if (!fecha || fecha > this.hoy()) { UI.toast('Indique una fecha que no sea posterior a hoy', 'warn'); return; }
+    this.cerrar(); await OFERTAS.actualizarEstadoOfertaUI(id, estado, { fecha, corregir }); await this.cargar(false); this.cargarAvisos();
+  },
   dlgEliminar(id) {
     this._op = null; this.modal('Eliminar ' + id, '<div class="hx-peligro">Esta acción retira la oferta de la lista. Se guarda una copia completa en la papelera para poder restaurarla. No es posible si tiene un proyecto o un PDF NODIA vigente (primero hay que anularlo).</div>' + this.campo('hx-f-mot', 'Motivo (obligatorio)', 'textarea') + this.campo('hx-f-conf', 'Para confirmar, escriba el N.º de oferta: ' + id, 'text', 'autocomplete="off"') + this.boton('Eliminar', `HX.okEliminar('${this.esc(id)}',this)`));
   },
@@ -220,7 +233,7 @@ const HX = {
       const d = await API.call('histDetalle', { uid: f.u }); if (!d.exito) { this.$('hx-modal-c').innerHTML = '<div class="hx-vacio">' + this.esc(d.error || 'No disponible') + '</div>'; return; }
       const m = d.meta || {}, ev = d.eventos || [];
       this.$('hx-modal-c').innerHTML = (d.operacionesParciales && d.operacionesParciales.length ? '<div class="hx-peligro">Hay ' + d.operacionesParciales.length + ' operación(es) sin completar.</div>' : '') +
-        '<div class="hx-kv"><div><span>Cliente</span>' + this.esc(f.c) + '</div><div><span>Total</span>' + this.pesos(f.t) + '</div><div><span>Clase</span>' + this.esc(m.CLASE || 'Sin clasificar') + (m.CLASE_ORIGEN === 'SUGERIDA' ? ' (sugerida)' : '') + '</div><div><span>Envío</span>' + (m.ENVIO_ESTADO === 'ENVIADA' ? this.fecha(m.ENVIO_FECHA) + ' · ' + this.esc(m.ENVIO_CANAL) : 'Sin registrar') + '</div><div><span>Seguimientos del ciclo</span>' + (m.SEGUIMIENTOS_CICLO || 0) + '</div><div><span>Documentos NODIA</span>' + ((d.documentosNodia || []).map(x => 'v' + x.version + ' ' + this.esc(x.estado)).join(' · ') || '—') + '</div></div>' +
+        '<div class="hx-kv">' + (d.decision && d.decision.fecha && /APROBADA|RECHAZADA/.test(d.decision.estado) ? '<div><span>' + (d.decision.estado === 'APROBADA' ? 'Aprobada el' : 'Rechazada el') + '</span>' + this.esc(d.decision.fecha) + '</div>' : '') + '<div><span>Cliente</span>' + this.esc(f.c) + '</div><div><span>Total</span>' + this.pesos(f.t) + '</div><div><span>Clase</span>' + this.esc(m.CLASE || 'Sin clasificar') + (m.CLASE_ORIGEN === 'SUGERIDA' ? ' (sugerida)' : '') + '</div><div><span>Envío</span>' + (m.ENVIO_ESTADO === 'ENVIADA' ? this.fecha(m.ENVIO_FECHA) + ' · ' + this.esc(m.ENVIO_CANAL) : 'Sin registrar') + '</div><div><span>Seguimientos del ciclo</span>' + (m.SEGUIMIENTOS_CICLO || 0) + '</div><div><span>Documentos NODIA</span>' + ((d.documentosNodia || []).map(x => 'v' + x.version + ' ' + this.esc(x.estado)).join(' · ') || '—') + '</div></div>' +
         '<h4 class="hx-h4">Bitácora (' + ev.length + ')</h4><div class="hx-bit">' + (ev.length ? ev.slice().reverse().map(e => '<div class="hx-ev"><div class="hx-ev-t">' + this.esc(String(e.fecha).replace('T', ' ').slice(0, 16)) + ' · <b>' + this.esc(e.tipo.replace(/_/g, ' ').toLowerCase()) + '</b></div><div class="hx-ev-d">' + this.esc(e.usuario || 'sistema') + (e.motivo ? ' — ' + this.esc(e.motivo) : '') + '</div></div>').join('') : '<div class="hx-mut">Sin eventos.</div>') + '</div>';
     } catch (e) { this.$('hx-modal-c').innerHTML = '<div class="hx-vacio">' + this.esc(e.message) + '</div>'; }
   },

@@ -173,23 +173,24 @@ const OFERTAS = {
   // ──────────────────────────────────────────
   //  DECISIÓN DEL CLIENTE (Aprobar / Rechazar)
   // ──────────────────────────────────────────
-  async actualizarEstadoOfertaUI(id, nuevoEstado, btn) {
+  async actualizarEstadoOfertaUI(id, nuevoEstado, datos) {
     if (this._actualizandoEstadoOferta) return;
-    const verbo = nuevoEstado === 'APROBADA' ? 'aprobar' : 'rechazar';
-    if (!UI.confirmar(`¿Marcar la oferta ${id} como ${verbo === 'aprobar' ? 'APROBADA' : 'RECHAZADA'}?`)) return;
+    // Se pregunta la fecha (por defecto hoy): el cliente pudo haber decidido antes de registrarlo. El diálogo confirma con HX.okDecision.
+    if (!datos || !datos.fecha) { HX.dlgDecision(id, nuevoEstado); return; }
+    const fecha = datos.fecha, corregirFecha = !!datos.corregir;
     if (this._actualizandoEstadoOferta) return;
     this._actualizandoEstadoOferta = true;
-    if (btn) UI.spinIcon(btn, true);
     try {
-      const res = await API.call('actualizarEstadoOferta', { id, estado: nuevoEstado });
+      const res = await API.call('actualizarEstadoOferta', { id, estado: nuevoEstado, fecha, corregirFecha });
       if (!res.exito) { UI.toast(res.error, 'err'); return; }
       DatosERP.invalidar(); // que Panel/Proyectos no se queden con el pipeline/forecast viejo
       Store.upsert(this.DB.historial, res.data);
       this.renderTablaHistorial();
       this.renderDashboardOfertas();
-      UI.toast('Oferta ' + id + ' marcada como ' + nuevoEstado.toLowerCase(), 'ok');
+      if (res.aviso) UI.toast(res.aviso, 'warn');
+      else UI.toast(corregirFecha ? 'Fecha de la oferta ' + id + ' corregida' : 'Oferta ' + id + ' marcada como ' + nuevoEstado.toLowerCase(), 'ok');
     } catch(e) { UI.toast(e.message, 'err'); }
-    finally { this._actualizandoEstadoOferta = false; if (btn) UI.spinIcon(btn, false); }
+    finally { this._actualizandoEstadoOferta = false; }
   },
 
   // ──────────────────────────────────────────
