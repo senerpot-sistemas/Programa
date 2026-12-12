@@ -612,7 +612,7 @@
           <div class="module-card" data-modulo="panel" style="--accent:#0077B6" onclick="navegarA('panel')">
             <div class="module-icon">📊</div>
             <div class="module-name">Panel</div>
-            <div class="module-desc">KPIs, cartera pendiente y resumen del mes</div>
+            <div class="module-desc">Ofertas, pendientes por decidir y trabajos</div>
             <div class="module-footer">
               <span class="status-badge">Dashboard</span>
               <span class="module-arrow">→</span>
@@ -679,77 +679,44 @@
           <span>Cargando datos...</span>
         </div>
         <div id="panel-content" style="display:none;">
-
-          <!-- ── HERO — el número que abre la conversación con la junta ── -->
-          <div class="panel-hero">
-            <div class="panel-hero-grid">
-              <div class="panel-hero-main">
-                <div class="eyebrow">Pipeline total cotizado — histórico</div>
-                <div class="big" id="panel-hero-pipeline">$ 0</div>
-                <div class="sub" id="panel-hero-sub">0 ofertas registradas</div>
-              </div>
-              <div class="panel-hero-mini">
-                <div class="item"><div class="k">Tasa de cierre</div><div class="v" id="panel-hero-winrate">0%</div></div>
-                <div class="item"><div class="k">Proyectos activos</div><div class="v" id="panel-hero-proyectos">0</div></div>
-                <div class="item"><div class="k">Clientes</div><div class="v" id="panel-hero-clientes">0</div></div>
-              </div>
+          <div class="panel-barra">
+            <div class="panel-corte" id="panel-corte"></div>
+            <div class="panel-filtros">
+              <select id="panel-anio" onchange="PANEL.cambiarPeriodo()" class="period-select" aria-label="Año"></select>
+              <select id="panel-periodo" onchange="PANEL.cambiarPeriodo()" class="period-select" aria-label="Período">
+                <option value="ANIO">Todo el año</option>
+                <option value="0">Enero</option>
+                <option value="1">Febrero</option>
+                <option value="2">Marzo</option>
+                <option value="3">Abril</option>
+                <option value="4">Mayo</option>
+                <option value="5">Junio</option>
+                <option value="6">Julio</option>
+                <option value="7">Agosto</option>
+                <option value="8">Septiembre</option>
+                <option value="9">Octubre</option>
+                <option value="10">Noviembre</option>
+                <option value="11">Diciembre</option>
+              </select>
+              <button type="button" class="panel-actualizar" onclick="PANEL.actualizar(this)">↻ Actualizar</button>
             </div>
           </div>
 
-          <div class="panel-section-head">
-            <h4><span class="dot"></span><span id="panel-periodo-label">Ofertas y Proyectos</span></h4>
-            <select id="panel-periodo" onchange="PANEL.cambiarPeriodo()" class="period-select">
-              <option value="ANIO">Todo el año</option>
-              <option value="0">Enero</option>
-              <option value="1">Febrero</option>
-              <option value="2">Marzo</option>
-              <option value="3">Abril</option>
-              <option value="4">Mayo</option>
-              <option value="5">Junio</option>
-              <option value="6">Julio</option>
-              <option value="7">Agosto</option>
-              <option value="8">Septiembre</option>
-              <option value="9">Octubre</option>
-              <option value="10">Noviembre</option>
-              <option value="11">Diciembre</option>
-            </select>
-          </div>
-          <div class="metric-grid">
-            <div class="metric-card" style="--mc:#64748B;--mc-soft:#EDF1F5;"><div class="metric-icon">📄</div><div class="metric-label">Ofertas creadas</div><div class="metric-val" id="panel-of-total">0</div><div id="panel-of-total-trend"></div></div>
-            <div class="metric-card" style="--mc:#0077B6;--mc-soft:#E3F0F8;"><div class="metric-icon">⏱️</div><div class="metric-label">Generadas (pendientes)</div><div class="metric-val" id="panel-of-generadas">0</div></div>
-            <div class="metric-card" style="--mc:#4C9F2E;--mc-soft:var(--ok-light);"><div class="metric-icon">✅</div><div class="metric-label">Aprobadas</div><div class="metric-val" id="panel-of-aprobadas">0</div><div id="panel-of-aprobadas-trend"></div></div>
-            <div class="metric-card" style="--mc:#D32F2F;--mc-soft:#FBEAEA;"><div class="metric-icon">❌</div><div class="metric-label">Rechazadas</div><div class="metric-val" id="panel-of-rechazadas">0</div></div>
-            <div class="metric-card" style="--mc:#8B5CF6;--mc-soft:#F1EBFC;"><div class="metric-icon">🪙</div><div class="metric-label">Valor cotizado</div><div class="metric-val" id="panel-of-valor">$ 0</div><div id="panel-of-valor-trend"></div></div>
-          </div>
+          <div class="panel-section-head"><h4><span class="dot"></span><span id="panel-t-ofertas">Ofertas</span></h4></div>
+          <div class="metric-grid panel-kpis" id="panel-g-ofertas"></div>
 
-          <div class="panel-section-head"><h4><span class="dot"></span>Proyectos creados en el período</h4></div>
-          <div class="metric-grid">
-            <div class="metric-card" style="--mc:#0077B6;--mc-soft:var(--primary-light);"><div class="metric-icon">💼</div><div class="metric-label">Proyectos activos</div><div class="metric-val" id="panel-pry-activos">0</div></div>
-            <div class="metric-card" style="--mc:#64748B;--mc-soft:#EDF1F5;"><div class="metric-icon">⏳</div><div class="metric-label">Por iniciar</div><div class="metric-val" id="panel-pry-porIniciar">0</div></div>
-            <div class="metric-card" style="--mc:#0077B6;--mc-soft:#E3F0F8;"><div class="metric-icon">⚙️</div><div class="metric-label">En progreso</div><div class="metric-val" id="panel-pry-enProgreso">0</div></div>
-            <div class="metric-card" style="--mc:#F59E0B;--mc-soft:#FEF3E0;"><div class="metric-icon">💵</div><div class="metric-label">Valor proyectos activos</div><div class="metric-val" id="panel-pry-valor">$ 0</div></div>
-          </div>
+          <div class="panel-section-head"><h4><span class="dot"></span>Pendiente por decidir · hoy</h4></div>
+          <div class="metric-grid panel-kpis" id="panel-g-pendientes"></div>
 
-          <div class="panel-section-head"><h4><span class="dot"></span>Evolución del año</h4></div>
-          <div class="charts-grid-2fr1fr" style="display:grid;grid-template-columns:1.3fr 1fr;gap:14px;margin-bottom:14px;">
-            <div class="chart-card panel-chart"><div class="kpi-label" style="margin-bottom:10px;">Ofertas por mes — cotizado vs. aprobado</div><div style="height:270px;"><canvas id="panel-chart-tendencia-ofertas"></canvas></div></div>
-            <div class="chart-card panel-chart"><div class="kpi-label" style="margin-bottom:10px;">Proyectos por estado</div><div style="height:270px;"><canvas id="panel-chart-proyectos-estado"></canvas></div></div>
-          </div>
+          <div class="panel-section-head"><h4><span class="dot"></span>Trabajos · hoy</h4></div>
+          <div class="metric-grid panel-kpis" id="panel-g-trabajos"></div>
 
-          <div class="panel-section-head"><h4><span class="dot"></span>Contabilidad — histórico de documentos</h4></div>
-          <div class="metric-grid">
-            <div class="metric-card" style="--mc:#4C9F2E;--mc-soft:var(--ok-light);"><div class="metric-icon">📈</div><div class="metric-label">Ventas</div><div class="metric-val" id="panel-ventas">$ 0</div></div>
-            <div class="metric-card" style="--mc:#EF4444;--mc-soft:#FDECEC;"><div class="metric-icon">📉</div><div class="metric-label">Gastos</div><div class="metric-val" id="panel-gastos">$ 0</div></div>
-            <div class="metric-card" style="--mc:#0077B6;--mc-soft:#E3F0F8;"><div class="metric-icon">💰</div><div class="metric-label">Utilidad</div><div class="metric-val" id="panel-utilidad">$ 0</div></div>
-            <div class="metric-card" style="--mc:#8B5CF6;--mc-soft:#F1EBFC;"><div class="metric-icon">%</div><div class="metric-label">Margen</div><div class="metric-val" id="panel-margen">0%</div></div>
-            <div class="metric-card" style="--mc:#F59E0B;--mc-soft:#FEF3E0;"><div class="metric-icon">👛</div><div class="metric-label">Cartera</div><div class="metric-val" id="panel-cartera">$ 0</div></div>
-          </div>
-          <div class="charts-grid-2fr1fr" style="display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-bottom:14px;">
-            <div class="chart-card panel-chart"><div class="kpi-label" style="margin-bottom:10px;">Tendencia mensual</div><div style="height:260px;"><canvas id="panel-chart-linea"></canvas></div></div>
-            <div class="chart-card panel-chart"><div class="kpi-label" style="margin-bottom:10px;">Top 5 clientes</div><div style="height:260px;"><canvas id="panel-chart-clientes"></canvas></div></div>
-          </div>
-          <div class="chart-card panel-chart"><div class="kpi-label" style="margin-bottom:10px;">Top servicios vendidos</div><div style="height:200px;"><canvas id="panel-chart-servicios"></canvas></div></div>
+          <div class="panel-section-head"><h4><span class="dot"></span><span id="panel-t-grafica">Cotizado y aprobado por mes</span></h4></div>
+          <div class="chart-card panel-chart"><div style="height:270px;"><canvas id="panel-chart-meses" role="img" aria-label="Valor cotizado y aprobado por mes"></canvas></div></div>
+
+          <p class="panel-nota">Los valores son los totales de cada oferta. Contabilidad se mostrará aquí cuando esté registrada.</p>
         </div>
+        <div id="panel-lista" class="panel-lista" hidden></div>
       </div>
 
       <!-- ── OFERTAS ── -->
@@ -762,12 +729,11 @@
              Reutiliza las mismas clases que el PANEL general (kpi-card,
              kpi-label, kpi-val, chart-card) para mantener coherencia visual. -->
         <div id="of-dash" style="margin-bottom:20px;">
-          <div class="kpi-grid-5" style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px;">
-            <div class="kpi-card" style="border-top-color:#0077B6"><div class="kpi-label">Oportunidades (pendientes)</div><div class="kpi-val" id="of-dash-oportunidades">0</div></div>
+          <div class="kpi-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px;">
+            <div class="kpi-card" style="border-top-color:#0077B6"><div class="kpi-label">Pendientes por decidir</div><div class="kpi-val" id="of-dash-oportunidades">0</div></div>
             <div class="kpi-card" style="border-top-color:#4C9F2E"><div class="kpi-label">Aprobadas</div><div class="kpi-val" id="of-dash-aprobadas">0</div></div>
-            <div class="kpi-card" style="border-top-color:#F59E0B"><div class="kpi-label">Pipeline abierto</div><div class="kpi-val" id="of-dash-pipeline">$ 0</div></div>
-            <div class="kpi-card" style="border-top-color:#8B5CF6"><div class="kpi-label">Forecast</div><div class="kpi-val" id="of-dash-forecast">$ 0</div></div>
-            <div class="kpi-card" style="border-top-color:#0077B6"><div class="kpi-label">Valor cerrado (con IVA)</div><div class="kpi-val" id="of-dash-ganado">$ 0</div></div>
+            <div class="kpi-card" style="border-top-color:#F59E0B"><div class="kpi-label">Valor por decidir</div><div class="kpi-val" id="of-dash-pipeline">$ 0</div></div>
+            <div class="kpi-card" style="border-top-color:#0077B6"><div class="kpi-label">Valor aprobado (con IVA)</div><div class="kpi-val" id="of-dash-ganado">$ 0</div></div>
           </div>
           <div class="chart-card"><div class="kpi-label" style="margin-bottom:10px;">Embudo de ofertas</div><div style="height:200px;"><canvas id="of-dash-chart"></canvas></div></div>
         </div>
@@ -1769,6 +1735,7 @@
   const _navOriginal = navegarA;
   navegarA = function(modulo) {
     _navOriginal(modulo);
+    if (modulo === 'panel' && _modInited.panel && typeof PANEL !== 'undefined') PANEL.refrescar();
     if (modulo === 'ofertas')      _iniciarModulo('ofertas',      () => typeof OFERTAS      !== 'undefined' ? OFERTAS      : null);
     if (modulo === 'contabilidad') _iniciarModulo('contabilidad', () => typeof CONTABILIDAD !== 'undefined' ? CONTABILIDAD : null);
     if (modulo === 'proyectos')    _iniciarModulo('proyectos',    () => typeof PROYECTOS    !== 'undefined' ? PROYECTOS    : null);
@@ -1781,9 +1748,9 @@
 <!-- Chart.js para el dashboard -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
-<script src="js/api.js?v=20261123e"></script>
-<script src="js/auth.js?v=20261204e"></script>
-<script src="js/ofertas.js?v=20261212b"></script>
+<script src="js/api.js?v=20261212e"></script>
+<script src="js/auth.js?v=20261212e"></script>
+<script src="js/ofertas.js?v=20261212c"></script>
 <script src="js/ofertas_nodia.js?v=20261130a"></script>
 <script src="js/oferta_wizard.js?v=w4"></script>
 <script src="js/oferta_wizard_mejoras.js?v=20261130a"></script>
@@ -1793,7 +1760,7 @@
 <script src="js/contabilidad.js?v=20261113b"></script>
 <script src="js/siigo_lector.js?v=g1"></script>
 <script src="js/siigo_ui.js?v=g1"></script>
-<script src="js/modulos.js?v=20261212d"></script>
+<script src="js/modulos.js?v=20261212e"></script>
 
 <style>
   /* KPI cards */
@@ -1820,6 +1787,46 @@
   .period-select{appearance:none;-webkit-appearance:none;background:var(--surface) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M0 0l5 6 5-6z' fill='%2364748B'/></svg>") no-repeat right 14px center;border:1px solid var(--border);border-radius:999px;padding:7px 34px 7px 16px;font-size:12.5px;font-weight:600;color:var(--text);cursor:pointer;box-shadow:var(--shadow);}
   .period-select:hover{border-color:var(--primary);}
 
+  .panel-barra{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}
+  .panel-corte{font-size:12px;color:var(--text-muted);}
+  .panel-filtros{display:flex;gap:8px;flex-wrap:wrap;}
+  .panel-actualizar{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px 12px;font:inherit;font-size:13px;font-weight:600;color:var(--text);cursor:pointer;}
+  .panel-kpis.metric-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));}
+  button.panel-kpi{display:flex;flex-direction:column;align-items:flex-start;text-align:left;font:inherit;cursor:pointer;min-width:0;}
+  button.panel-kpi:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}
+  .panel-kpi .metric-val{font-size:23px;max-width:100%;}
+  @media (min-width:1000px){#panel-g-ofertas.metric-grid{grid-template-columns:repeat(3,1fr);}}
+  .panel-kpi-det{font-size:12px;color:var(--text-muted);margin-top:6px;line-height:1.4;}
+  .panel-kpi-ver{font-size:11px;font-weight:700;color:var(--primary);margin-top:auto;padding-top:10px;}
+  .panel-nota{font-size:12px;color:var(--text-muted);margin:18px 0 0;}
+  .panel-lista{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;}
+  .panel-lista[hidden]{display:none;}
+  .panel-lista-caja{background:var(--surface);border-radius:14px;width:min(820px,100%);max-height:88vh;display:flex;flex-direction:column;box-shadow:var(--shadow-md);}
+  .panel-lista-cab{display:flex;justify-content:space-between;gap:12px;padding:18px 20px 12px;border-bottom:1px solid var(--border);}
+  .panel-lista-cab h3{margin:0;font-size:16px;color:var(--text);}
+  .panel-lista-cab p{margin:4px 0 0;font-size:12px;color:var(--text-muted);}
+  .panel-lista-cab button{background:none;border:none;font-size:24px;line-height:1;cursor:pointer;color:var(--text-muted);align-self:flex-start;}
+  .panel-lista-cuerpo{overflow:auto;padding:0 20px;}
+  .panel-lista table{width:100%;border-collapse:collapse;font-size:13px;}
+  .panel-lista th{position:sticky;top:0;background:var(--surface);text-align:left;font-size:11px;text-transform:uppercase;color:var(--text-muted);padding:10px 8px 6px 0;border-bottom:1px solid var(--border);}
+  .panel-lista td{padding:9px 8px 9px 0;border-bottom:1px solid var(--border);vertical-align:top;color:var(--text);}
+  .panel-lista th:last-child,.panel-lista td:last-child{text-align:right;padding-right:0;white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .panel-lista-vacia{font-size:13px;color:var(--text-muted);}
+  .panel-lista-pie{display:flex;justify-content:space-between;gap:10px;padding:14px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--text);}
+  @media (max-width:600px){
+    .panel-kpis.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+    .panel-kpi.metric-card{padding:13px;}
+    .panel-kpi .metric-val{font-size:16px;}
+    .panel-lista{padding:0;align-items:flex-end;}
+    .panel-lista-caja{max-height:92vh;border-radius:14px 14px 0 0;}
+    .panel-lista thead{display:none;}
+    .panel-lista tr{display:grid;grid-template-columns:1fr auto;column-gap:10px;padding:9px 0;border-bottom:1px solid var(--border);}
+    .panel-lista td{border:0;padding:1px 0;}
+    .panel-lista td:nth-child(2){grid-column:1 / -1;order:3;}
+    .panel-lista td:nth-child(3){grid-column:1 / -1;order:4;color:var(--text-muted);font-size:12px;}
+    .panel-lista td:first-child{font-weight:700;}
+    .panel-lista td:last-child{order:2;}
+  }
   .metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px;margin-bottom:10px;}
   .metric-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;position:relative;overflow:hidden;box-shadow:var(--shadow);transition:transform .18s ease,box-shadow .18s ease;}
   .metric-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md);}

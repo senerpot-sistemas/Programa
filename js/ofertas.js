@@ -113,30 +113,20 @@ const OFERTAS = {
   renderDashboardOfertas() {
     const hist = this.DB.historial || [];
 
-    const oportunidades = hist.filter(h => h.ESTADO === 'GENERADA');
+    const est = (typeof PANEL !== 'undefined' && PANEL._estado) || {};   // archivadas y cerradas no cuentan como pendientes
+    const oportunidades = hist.filter(h => h.ESTADO === 'GENERADA' && !(est[h.ID_OFERTA] && (est[h.ID_OFERTA].arch || est[h.ID_OFERTA].cerr)));
+    if (typeof PANEL !== 'undefined') PANEL.cargarEstado().then(cambio => { if (cambio) this.renderDashboardOfertas(); });
     const aprobadas     = hist.filter(h => h.ESTADO === 'APROBADA');
     const rechazadas    = hist.filter(h => h.ESTADO === 'RECHAZADA');
 
     const pipelineAbierto = oportunidades.reduce((sum, h) => sum + this.parseTotalOferta(h.TOTAL), 0);
     const valorGanado     = aprobadas.reduce((sum, h) => sum + this.parseTotalOferta(h.TOTAL), 0);
 
-    const decididas = aprobadas.length + rechazadas.length;
-    const tasaConversion = decididas > 0 ? aprobadas.length / decididas : 0.5;
-    const forecast = pipelineAbierto * tasaConversion;
-
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     set('of-dash-oportunidades', oportunidades.length);
     set('of-dash-aprobadas',     aprobadas.length);
     set('of-dash-pipeline',      UI.moneda(pipelineAbierto));
     set('of-dash-ganado',        UI.moneda(valorGanado));
-    set('of-dash-forecast',      UI.moneda(forecast));
-
-    const labelForecast = document.querySelector('#of-dash-forecast')?.closest('.kpi-card')?.querySelector('.kpi-label');
-    if (labelForecast) {
-      labelForecast.textContent = decididas > 0
-        ? `Forecast (${Math.round(tasaConversion * 100)}% conversión real)`
-        : 'Forecast (50% — sin histórico aún)';
-    }
 
     this.renderChartEmbudo(oportunidades.length, aprobadas.length, rechazadas.length);
   },
@@ -153,7 +143,7 @@ const OFERTAS = {
     this._chartEmbudo = new Chart(ctx, {
       type: 'bar',
       data: {
-        labels: ['Oportunidades (pendientes)', 'Aprobadas', 'Rechazadas'],
+        labels: ['Por decidir', 'Aprobadas', 'Rechazadas'],
         datasets: [{
           label: 'Ofertas', data: [nOportunidades, nAprobadas, nRechazadas],
           backgroundColor: ['#0077B6', '#4C9F2E', '#D32F2F'], borderRadius: 4

@@ -198,7 +198,7 @@ const AUTH = {
     if (typeof PROYECTOS    !== 'undefined') PROYECTOS.DB    = { proyectos: [], historial: [], clientes: [] };
     if (typeof ALMACEN      !== 'undefined') { ALMACEN.DB = []; ALMACEN._proyectos = []; }
     if (typeof CONTABILIDAD !== 'undefined') CONTABILIDAD.DB = { config: {}, puc: [], terceros: [], productos: [], cartera: [], memoria: [] };
-    if (typeof PANEL        !== 'undefined') PANEL._erp      = null;
+    if (typeof PANEL        !== 'undefined') { PANEL._erp = null; PANEL._estado = null; }
     if (typeof USUARIOS     !== 'undefined') USUARIOS.DB     = [];
   },
 

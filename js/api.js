@@ -36,7 +36,7 @@ const API = {
   // no haya recibido la respuesta (el script de Apps Script termina bien
   // incluso cuando la entrega de Google falla con 404).
   ACCIONES_LECTURA: [
-    'obtenerDatos', 'obtenerDatosERP', 'getDashboard', 'obtenerDetalleOferta',
+    'obtenerDatos', 'obtenerDatosERP', 'getDashboard', 'panelEstadoOfertas', 'obtenerDetalleOferta',
     'obtenerDetalleNCR', 'obtenerPresupuestoProyecto', 'obtenerComentariosProyecto',
     'consultarHistorial', 'obtenerBancos', 'generarReporte', 'listarUsuarios',
     'obtenerProyectos', 'obtenerDetalleProyecto', 'obtenerAlmacen', 'obtenerResumenCampo', 'listarResponsables', 'obtenerObjetosProyectos',

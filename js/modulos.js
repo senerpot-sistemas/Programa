@@ -1046,324 +1046,299 @@ const ALMACEN = {
 ═══════════════════════════════════════════════ */
 const PANEL = {
 
+  // Regla del Panel: cada cifra aparece una sola vez, dice qué cuenta y de qué fechas,
+  // y al tocarla muestra la lista que la compone. Contabilidad se muestra cuando esté al día.
+
   charts: {},
+  periodo: 'ANIO',     // 'ANIO' = todo el año; 0-11 = ese mes
+  anio: null,
+  _erp: null,
+  _estado: null,       // { idOferta: {env, arch, cerr} } del Historial; null si no se pudo leer
+  _listas: {},
 
-  // null = mes actual (default al entrar); 0-11 = ese mes del año en curso;
-  // 'ANIO' = todo el año. Se guarda aquí (no solo en el <select>) para que
-  // recargar los datos y volver a pintar no dependa de leer el DOM primero.
-  periodo: null,
-
-  ESTADO_HEX: { POR_INICIAR:'#64748B', EN_PROGRESO:'#0077B6', PAUSADO:'#F59E0B', TERMINADO:'#4C9F2E', FACTURADO:'#0B3D62', COBRADO:'#00593E' },
+  MESES: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
 
   async init() {
     const el = document.getElementById('panel-loader');
     if (el) {
-      // Si un intento anterior falló, el cargador quedó con el texto del error:
-      // se restaura su contenido original (indicador de carga) antes de reintentar.
       if (el._htmlOriginal === undefined) el._htmlOriginal = el.innerHTML; else el.innerHTML = el._htmlOriginal;
       el.style.display = 'flex';
     }
     try {
-      // getDashboard (Contabilidad) y DatosERP (Ofertas/Proyectos) son
-      // fuentes independientes — se piden en paralelo, no una tras otra.
-      // DatosERP ya está cacheada si Ofertas/Proyectos se visitaron antes
-      // en esta sesión (ver DatosERP en api.js), así que esto puede no
-      // costar ninguna llamada nueva de red.
-      const [data, erp] = await Promise.all([API.callCached('getDashboard', {}, 180), DatosERP.obtener()]);
+      await this._cargar();
       if (el) el.style.display = 'none';
       document.getElementById('panel-content').style.display = 'block';
-      this.renderKPIs(data.kpis);
-      this.renderCharts(data.charts);
-      const sel = document.getElementById('panel-periodo');
-      if (sel) sel.value = String(new Date().getMonth()); // arranca en el mes actual
-      this._erp = erp;
-      this.renderHero(erp);
-      this.renderResumen();
-      this.renderTendenciaOfertas(erp.historial || []);
-      this.renderProyectosPorEstado(erp.proyectos || []);
-    } catch(e) {
-      if (el) el.innerHTML = '<div style="color:#D32F2F">Error: ' + e.message + '</div>';
+      this.pintar();
+    } catch (e) {
+      if (el) el.textContent = 'Error: ' + e.message;
       return false;
     }
   },
 
+  async _cargar() {
+    const [erp] = await Promise.all([DatosERP.obtener(), this.cargarEstado()]);
+    this._erp = erp;
+    let hora = Date.now();
+    try { hora = JSON.parse(localStorage.getItem(API._clavesCache('obtenerDatos', {}))).t || hora; } catch (e) {}
+    this._corte = new Date(hora);
+  },
+
+  // Envío, archivo y cierre de cada oferta. Devuelve true si cambió. Si falla, el Panel sigue sin ese detalle.
+  async cargarEstado() {
+    try {
+      const r = await API.callCached('panelEstadoOfertas', {}, 180);
+      const nuevo = r && r.exito ? r.ofertas : null;
+      const cambio = JSON.stringify(nuevo) !== JSON.stringify(this._estado);
+      this._estado = nuevo;
+      return cambio;
+    } catch (e) { return false; }
+  },
+
+  // Al volver a entrar al Panel: mismos datos que el resto de la app (no se vuelve a pedir si siguen vigentes).
+  async refrescar() {
+    try { await this._cargar(); this.pintar(); } catch (e) {}
+  },
+
+  async actualizar(btn) {
+    if (btn) btn.disabled = true;
+    DatosERP.invalidar();
+    API.clearCache('panelEstadoOfertas', {});
+    try { await this._cargar(); this.pintar(); UI.toast('Panel actualizado', 'ok'); }
+    catch (e) { UI.toast(e.message, 'err'); }
+    finally { if (btn) btn.disabled = false; }
+  },
+
   cambiarPeriodo() {
-    const sel = document.getElementById('panel-periodo');
-    this.periodo = sel.value === 'ANIO' ? 'ANIO' : parseInt(sel.value, 10);
-    this.renderResumen();
+    const p = document.getElementById('panel-periodo').value;
+    this.periodo = p === 'ANIO' ? 'ANIO' : parseInt(p, 10);
+    this.anio = parseInt(document.getElementById('panel-anio').value, 10);
+    this.pintar();
   },
 
-  // ── Utilidades de fecha/animación ──────────────
-  // BD_OFERTAS.FECHA / BD_PROYECTOS.FECHA_CREACION llegan como "dd/MM/yyyy"
-  // o "dd/MM/yyyy HH:mm" (Sheets autoconvierte fechas al escribir) —
-  // new Date(str) con ese formato la interpretaría como MM/dd/yyyy y daría
-  // el mes equivocado, así que se parsea a mano. Todos los datos actuales
-  // son de 2026 — cuando exista un segundo año, esto se extiende con un
-  // selector de año además del de mes.
-  _partesFecha(fechaStr) {
-    const p = String(fechaStr||'').split(' ')[0].split('/');
+  // ── Utilidades ──────────────
+  // Las fechas llegan "dd/MM/yyyy" o "dd/MM/yyyy HH:mm": new Date() las leería como mes/día.
+  _fecha(texto) {
+    const p = String(texto || '').split(' ')[0].split('/');
     if (p.length !== 3) return null;
-    return { dia: parseInt(p[0],10), mes: parseInt(p[1],10)-1, anio: parseInt(p[2],10) };
+    const f = { d: parseInt(p[0], 10), m: parseInt(p[1], 10) - 1, a: parseInt(p[2], 10) };
+    return f.a && f.m >= 0 ? f : null;
   },
-
-  _coincideConPeriodo(fechaStr) {
-    const f = this._partesFecha(fechaStr);
-    if (!f || f.anio !== new Date().getFullYear()) return false;
-    if (this.periodo === 'ANIO') return true;
-    const mesObjetivo = this.periodo === null ? new Date().getMonth() : this.periodo;
-    return f.mes === mesObjetivo;
+  _dia(texto) { return String(texto || '').split(' ')[0] || '—'; },
+  _enPeriodo(texto, mes) {
+    const f = this._fecha(texto), m = mes === undefined ? this.periodo : mes;
+    return !!f && f.a === this.anio && (m === 'ANIO' || f.m === m);
   },
+  _dias(texto) {
+    const f = this._fecha(texto); if (!f) return 0;
+    const hoy = new Date();
+    return Math.floor((new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()) - new Date(f.a, f.m, f.d)) / 86400000);
+  },
+  _plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); },
+  _valor(o) { return OFERTAS.parseTotalOferta(o.TOTAL); },
+  _suma(lista, fn) { return lista.reduce((s, x) => s + fn(x), 0); },
+  _esc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); },
+  _nombrePeriodo() { return this.periodo === 'ANIO' ? 'todo ' + this.anio : this.MESES[this.periodo].toLowerCase() + ' de ' + this.anio; },
 
-  // Conteo animado (ease-out) para que los números del panel se sientan
-  // vivos al cargar — respeta prefers-reduced-motion en vez de forzar la
-  // animación a quien la desactivó por accesibilidad.
-  _animar(el, valorFinal, formateador) {
-    if (!el) return;
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce || !isFinite(valorFinal)) { el.textContent = formateador(valorFinal); return; }
-    const t0 = performance.now(), duracion = 650;
-    const paso = (t) => {
-      const p = Math.min(1, (t - t0) / duracion);
-      const ease = 1 - Math.pow(1 - p, 3);
-      el.textContent = formateador(valorFinal * ease);
-      if (p < 1) requestAnimationFrame(paso);
+  // Fecha con la que cuenta una decisión; si no se registró, la de la oferta (y se avisa).
+  _fechaDecision(o) { return o.FECHA_DECISION || o.FECHA; },
+
+  _calcular(mes) {
+    const hist = (this._erp && this._erp.historial) || [];
+    const emitidas = hist.filter(o => ['GENERADA', 'APROBADA', 'RECHAZADA'].includes(o.ESTADO));
+    return {
+      cotizadas:  emitidas.filter(o => this._enPeriodo(o.FECHA, mes)),
+      aprobadas:  emitidas.filter(o => o.ESTADO === 'APROBADA' && this._enPeriodo(this._fechaDecision(o), mes)),
+      rechazadas: emitidas.filter(o => o.ESTADO === 'RECHAZADA' && this._enPeriodo(this._fechaDecision(o), mes)),
+      borradores: hist.filter(o => o.ESTADO === 'BORRADOR' && this._enPeriodo(o.FECHA, mes))
     };
-    requestAnimationFrame(paso);
   },
 
-  // Compara el valor del período elegido contra el mes inmediatamente
-  // anterior — solo tiene sentido cuando se está viendo un mes puntual
-  // (comparar "todo el año" contra "el mes anterior" no significa nada),
-  // así que en "ANIO" simplemente no se muestra badge.
-  _trendHTML(actual, anterior) {
-    if (this.periodo === 'ANIO' || anterior === null) return '';
-    if (anterior === 0) return actual > 0 ? `<div class="metric-trend up">▲ nuevo</div>` : '';
-    const delta = ((actual - anterior) / anterior) * 100;
-    if (Math.abs(delta) < 1) return `<div class="metric-trend flat">– igual que antes</div>`;
-    const cls = delta > 0 ? 'up' : 'down';
-    const icon = delta > 0 ? '▲' : '▼';
-    return `<div class="metric-trend ${cls}">${icon} ${Math.abs(delta).toFixed(0)}% vs. mes anterior</div>`;
-  },
-
-  renderResumen() {
+  // ── Pintado ──────────────
+  pintar() {
     if (!this._erp) return;
-    const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-    const label = document.getElementById('panel-periodo-label');
-    if (label) {
-      const nombrePeriodo = this.periodo === 'ANIO' ? ('Todo ' + new Date().getFullYear())
-        : MESES[this.periodo === null ? new Date().getMonth() : this.periodo] + ' ' + new Date().getFullYear();
-      label.textContent = 'Ofertas y Proyectos — ' + nombrePeriodo;
+    this._selectores();
+    this._listas = {};
+    this._pintarOfertas();
+    this._pintarPendientes();
+    this._pintarTrabajos();
+    this._pintarGrafica();
+    const c = this._corte;
+    const corte = document.getElementById('panel-corte');
+    if (corte && c) corte.textContent = 'Datos al ' + c.toLocaleDateString('es-CO') + ', ' + c.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+  },
+
+  _selectores() {
+    const actual = new Date().getFullYear();
+    const anios = new Set([actual]);
+    (this._erp.historial || []).forEach(o => { const f = this._fecha(o.FECHA); if (f) anios.add(f.a); });
+    if (!this.anio) this.anio = actual;
+    const sa = document.getElementById('panel-anio');
+    if (sa) {
+      sa.innerHTML = [...anios].sort().map(a => '<option value="' + a + '">' + a + '</option>').join('');
+      sa.value = String(this.anio);
     }
-    this.renderResumenOfertas(this._erp.historial || []);
-    this.renderResumenProyectos(this._erp.proyectos || []);
+    const sp = document.getElementById('panel-periodo');
+    if (sp) sp.value = String(this.periodo);
   },
 
-  renderResumenOfertas(historial) {
-    const delPeriodo = historial.filter(h => this._coincideConPeriodo(h.FECHA));
-    const generadas  = delPeriodo.filter(h => h.ESTADO === 'GENERADA').length;
-    const aprobadas  = delPeriodo.filter(h => h.ESTADO === 'APROBADA').length;
-    const rechazadas = delPeriodo.filter(h => h.ESTADO === 'RECHAZADA').length;
-    const valor = delPeriodo.reduce((s,h) => s + OFERTAS.parseTotalOferta(h.TOTAL), 0);
-
-    // Mes anterior, para las flechitas de tendencia — solo se calcula si
-    // hay un mes puntual seleccionado (ver _trendHTML).
-    let deltaTotal = null, deltaAprobadas = null, deltaValor = null;
-    if (this.periodo !== 'ANIO') {
-      const mesActual = this.periodo === null ? new Date().getMonth() : this.periodo;
-      const mesAnterior = (mesActual + 11) % 12;
-      const delMesAnterior = historial.filter(h => {
-        const f = this._partesFecha(h.FECHA);
-        return f && f.anio === new Date().getFullYear() && f.mes === mesAnterior;
-      });
-      deltaTotal = delMesAnterior.length;
-      deltaAprobadas = delMesAnterior.filter(h => h.ESTADO === 'APROBADA').length;
-      deltaValor = delMesAnterior.reduce((s,h) => s + OFERTAS.parseTotalOferta(h.TOTAL), 0);
-    }
-
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    this._animar(document.getElementById('panel-of-total'), delPeriodo.length, v => Math.round(v));
-    set('panel-of-generadas',  generadas);
-    this._animar(document.getElementById('panel-of-aprobadas'), aprobadas, v => Math.round(v));
-    set('panel-of-rechazadas', rechazadas);
-    this._animar(document.getElementById('panel-of-valor'), valor, v => UI.moneda(v));
-
-    const trendEl = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
-    trendEl('panel-of-total-trend',     this._trendHTML(delPeriodo.length, deltaTotal));
-    trendEl('panel-of-aprobadas-trend', this._trendHTML(aprobadas, deltaAprobadas));
-    trendEl('panel-of-valor-trend',     this._trendHTML(valor, deltaValor));
+  _tarjeta(clave, rotulo, cifra, detalle, color) {
+    return '<button type="button" class="metric-card panel-kpi" style="--mc:' + color + '" onclick="PANEL.verLista(\'' + clave + '\')">' +
+      '<span class="metric-label">' + rotulo + '</span><span class="metric-val">' + cifra + '</span>' +
+      '<span class="panel-kpi-det">' + detalle + '</span><span class="panel-kpi-ver">Ver lista ›</span></button>';
   },
 
-  renderResumenProyectos(proyectos) {
-    const delPeriodo = proyectos.filter(p => this._coincideConPeriodo(p.FECHA_CREACION));
-    const activos = delPeriodo.filter(p => !['TERMINADO','FACTURADO','COBRADO'].includes(p.ESTADO));
-    const porIniciar = delPeriodo.filter(p => p.ESTADO === 'POR_INICIAR').length;
-    const enProgreso = delPeriodo.filter(p => p.ESTADO === 'EN_PROGRESO').length;
-    const valor = delPeriodo.reduce((s,p) => s + (parseFloat(p.VALOR)||0), 0);
-
-    this._animar(document.getElementById('panel-pry-activos'), activos.length, v => Math.round(v));
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    set('panel-pry-porIniciar', porIniciar);
-    set('panel-pry-enProgreso', enProgreso);
-    this._animar(document.getElementById('panel-pry-valor'), valor, v => UI.moneda(v));
+  _listaOfertas(titulo, explica, ofertas, rotuloFecha, fechaDe) {
+    return {
+      titulo, explica, columnas: ['Oferta', 'Cliente', rotuloFecha, 'Valor'],
+      filas: [...ofertas].sort((a, b) => this._valor(b) - this._valor(a))
+        .map(o => [o.ID_OFERTA, o.CLIENTE, fechaDe(o), UI.moneda(this._valor(o))]),
+      total: UI.moneda(this._suma(ofertas, o => this._valor(o)))
+    };
   },
 
-  // El número que abre la conversación con la junta — deliberadamente
-  // histórico completo (no depende del selector de período), porque
-  // responde a "¿cómo va el negocio en general?", no "¿cómo va este mes?".
-  renderHero(erp) {
-    const hist = erp.historial || [], proy = erp.proyectos || [], cli = erp.clientes || [];
-    // "Cotizado" excluye BORRADOR (nunca se le mostró al cliente, no es
-    // actividad comercial real — mismo criterio que ya usa el dashboard
-    // de Ofertas) y ERROR_GENERACION (quedó marcado así justamente porque
-    // el documento nunca se llegó a generar — no hay nada real detrás de
-    // ese número). Sin este filtro, el número grande que ve la junta
-    // quedaba inflado con borradores sueltos y generaciones fallidas.
-    const histCotizado = hist.filter(h => ['GENERADA','APROBADA','RECHAZADA'].includes(h.ESTADO));
-    const pipelineTotal = histCotizado.reduce((s,h) => s + OFERTAS.parseTotalOferta(h.TOTAL), 0);
-    const aprobadas  = hist.filter(h => h.ESTADO === 'APROBADA').length;
-    const rechazadas = hist.filter(h => h.ESTADO === 'RECHAZADA').length;
-    const decididas  = aprobadas + rechazadas;
-    const winRate = decididas > 0 ? (aprobadas / decididas * 100) : 0;
-    const proyectosActivos = proy.filter(p => !['TERMINADO','FACTURADO','COBRADO'].includes(p.ESTADO)).length;
-
-    this._animar(document.getElementById('panel-hero-pipeline'), pipelineTotal, v => UI.moneda(v));
-    const sub = document.getElementById('panel-hero-sub');
-    if (sub) sub.textContent = `${histCotizado.length} oferta${histCotizado.length===1?'':'s'} registrada${histCotizado.length===1?'':'s'} desde el inicio`;
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    set('panel-hero-winrate', decididas > 0 ? winRate.toFixed(0) + '%' : '—');
-    set('panel-hero-proyectos', proyectosActivos);
-    set('panel-hero-clientes', cli.length);
-  },
-
-  renderKPIs(kpis) {
-    if (!kpis) return;
-    this._animar(document.getElementById('panel-ventas'),   kpis.ventas   || 0, v => UI.moneda(v));
-    this._animar(document.getElementById('panel-gastos'),   kpis.gastos   || 0, v => UI.moneda(v));
-    this._animar(document.getElementById('panel-utilidad'), kpis.utilidad || 0, v => UI.moneda(v));
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    set('panel-margen',   (kpis.margen || 0).toFixed(1) + '%');
-    this._animar(document.getElementById('panel-cartera'), kpis.cartera || 0, v => UI.moneda(v));
-  },
-
-  // Evolución del año completo (independiente del selector de período) —
-  // cotizado vs. aprobado, mes a mes, para ver la tendencia real del
-  // negocio de un vistazo en vez de un solo número puntual.
-  renderTendenciaOfertas(historial) {
-    if (typeof Chart === 'undefined') return;
-    const ctx = document.getElementById('panel-chart-tendencia-ofertas');
-    if (!ctx) return;
-    const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-    const anio = new Date().getFullYear();
-    const cotizado = new Array(12).fill(0), aprobado = new Array(12).fill(0);
-    historial.forEach(h => {
-      const f = this._partesFecha(h.FECHA);
-      if (!f || f.anio !== anio) return;
-      cotizado[f.mes] += OFERTAS.parseTotalOferta(h.TOTAL);
-      if (h.ESTADO === 'APROBADA') aprobado[f.mes] += OFERTAS.parseTotalOferta(h.TOTAL);
+  _pintarOfertas() {
+    const caja = document.getElementById('panel-g-ofertas'); if (!caja) return;
+    const d = this._calcular(), per = this._nombrePeriodo(), P = this._plural;
+    const vC = this._suma(d.cotizadas, o => this._valor(o)), vA = this._suma(d.aprobadas, o => this._valor(o)), vR = this._suma(d.rechazadas, o => this._valor(o));
+    const nA = d.aprobadas.length, nR = d.rechazadas.length, nD = nA + nR;
+    const sinFecha = l => l.filter(o => !o.FECHA_DECISION).length;
+    const nota = l => sinFecha(l) ? ' · ' + sinFecha(l) + ' sin fecha de decisión' : '';
+    const decision = o => o.FECHA_DECISION ? this._dia(o.FECHA_DECISION) : this._dia(o.FECHA) + ' (de la oferta)';
+    const estado = { GENERADA: 'pendiente', APROBADA: 'aprobada', RECHAZADA: 'rechazada' };
+    const clientes = {};
+    d.aprobadas.forEach(o => {
+      const k = String(o.CLIENTE || '').trim().toUpperCase();
+      clientes[k] = clientes[k] || { nombre: o.CLIENTE, n: 0, v: 0 };
+      clientes[k].n++; clientes[k].v += this._valor(o);
     });
+    const listaCli = Object.values(clientes).sort((a, b) => b.v - a.v);
 
-    if (this.charts.tendenciaOfertas) { try { this.charts.tendenciaOfertas.destroy(); } catch(e) {} }
-    const gCotizado = ctx.getContext('2d').createLinearGradient(0,0,0,260);
-    gCotizado.addColorStop(0, 'rgba(139,92,246,.28)'); gCotizado.addColorStop(1, 'rgba(139,92,246,0)');
-    const gAprobado = ctx.getContext('2d').createLinearGradient(0,0,0,260);
-    gAprobado.addColorStop(0, 'rgba(76,159,46,.32)'); gAprobado.addColorStop(1, 'rgba(76,159,46,0)');
+    this._listas.cotizado = this._listaOfertas('Cotizado en ' + per, 'Ofertas con fecha en el período: pendientes, aprobadas y rechazadas.', d.cotizadas, 'Fecha y estado', o => this._dia(o.FECHA) + ' · ' + estado[o.ESTADO]);
+    this._listas.aprobado = this._listaOfertas('Aprobado en ' + per, 'Ofertas aprobadas con fecha de aprobación en el período.', d.aprobadas, 'Aprobada', decision);
+    this._listas.rechazado = this._listaOfertas('Rechazado en ' + per, 'Ofertas rechazadas con fecha de rechazo en el período.', d.rechazadas, 'Rechazada', decision);
+    const decididas = this._listaOfertas('Ofertas decididas en ' + per, 'La tasa de cierre compara las aprobadas contra todas las decididas (aprobadas + rechazadas). Las pendientes no entran.', d.aprobadas.concat(d.rechazadas), 'Decisión', o => (o.ESTADO === 'APROBADA' ? 'Aprobada ' : 'Rechazada ') + decision(o));
+    decididas.total = 'Aprobado ' + UI.moneda(vA) + ' de ' + UI.moneda(vA + vR);
+    this._listas.tasa = decididas;
+    this._listas.clientes = {
+      titulo: 'Clientes con aprobación en ' + per, explica: 'Clientes con al menos una oferta aprobada en el período.',
+      columnas: ['Cliente', 'Ofertas aprobadas', '', 'Valor'], filas: listaCli.map(c => [c.nombre, c.n, '', UI.moneda(c.v)]), total: UI.moneda(vA)
+    };
 
-    this.charts.tendenciaOfertas = new Chart(ctx, {
-      type: 'line',
-      data: {
-        labels: MESES,
-        datasets: [
-          { label: 'Cotizado', data: cotizado, borderColor: '#8B5CF6', backgroundColor: gCotizado, tension: .4, fill: true, pointRadius: 2, pointHoverRadius: 5 },
-          { label: 'Aprobado', data: aprobado, borderColor: '#4C9F2E', backgroundColor: gAprobado, tension: .4, fill: true, pointRadius: 2, pointHoverRadius: 5 }
-        ]
-      },
+    const t = document.getElementById('panel-t-ofertas');
+    if (t) t.textContent = 'Ofertas · ' + per;
+    const nBor = d.borradores.length;
+    caja.innerHTML =
+      this._tarjeta('cotizado', 'Cotizado', UI.moneda(vC), P(d.cotizadas.length, 'oferta', 'ofertas') + (nBor ? ' · no incluye ' + P(nBor, 'borrador', 'borradores') : ''), '#0077B6') +
+      this._tarjeta('aprobado', 'Aprobado', UI.moneda(vA), P(nA, 'oferta, por fecha de aprobación', 'ofertas, por fecha de aprobación') + nota(d.aprobadas), '#4C9F2E') +
+      this._tarjeta('rechazado', 'Rechazado', UI.moneda(vR), P(nR, 'oferta, por fecha de rechazo', 'ofertas, por fecha de rechazo') + nota(d.rechazadas), '#D32F2F') +
+      this._tarjeta('tasa', 'Tasa de cierre por cantidad', nD ? Math.round(nA / nD * 100) + ' %' : '—', nD ? nA + ' aprobadas de ' + nD + ' decididas' : 'Sin decisiones en el período', '#64748B') +
+      this._tarjeta('tasa', 'Tasa de cierre por valor', vA + vR ? Math.round(vA / (vA + vR) * 100) + ' %' : '—', vA + vR ? 'De cada $ 100 decididos, $ ' + Math.round(vA / (vA + vR) * 100) + ' se aprobaron' : 'Sin decisiones en el período', '#64748B') +
+      this._tarjeta('clientes', 'Clientes con aprobación', String(listaCli.length), 'Con al menos una oferta aprobada', '#64748B');
+  },
+
+  _pintarPendientes() {
+    const caja = document.getElementById('panel-g-pendientes'); if (!caja) return;
+    const est = this._estado || {}, P = this._plural;
+    const generadas = ((this._erp.historial) || []).filter(o => o.ESTADO === 'GENERADA');
+    const fuera = generadas.filter(o => { const e = est[o.ID_OFERTA]; return e && (e.arch || e.cerr); });
+    const pend = generadas.filter(o => !fuera.includes(o));
+    const info = o => this._dia(o.FECHA) + ' · ' + this._dias(o.FECHA) + ' días';
+    const lista = (clave, titulo, explica, l) => {
+      this._listas[clave] = this._listaOfertas(titulo, explica, l, 'Fecha y antigüedad', info);
+      return [UI.moneda(this._suma(l, o => this._valor(o))), P(l.length, 'oferta', 'ofertas')];
+    };
+    const todas = lista('pend', 'Pendiente por decidir', 'Ofertas sin respuesta del cliente, de cualquier fecha.', pend);
+    let html = this._tarjeta('pend', 'Total por decidir', todas[0], todas[1] + (fuera.length ? ' · no incluye ' + fuera.length + ' archivadas o cerradas' : ''), '#F59E0B');
+    if (this._estado) {
+      const sin = lista('sinEnvio', 'Sin registro de envío', 'Pendientes en las que no se ha registrado el envío al cliente.', pend.filter(o => !(est[o.ID_OFERTA] && est[o.ID_OFERTA].env)));
+      const env = lista('enviadas', 'Enviadas, esperando respuesta', 'Pendientes con el envío registrado.', pend.filter(o => est[o.ID_OFERTA] && est[o.ID_OFERTA].env));
+      html += this._tarjeta('enviadas', 'Enviadas, sin respuesta', env[0], env[1], '#F59E0B') +
+        this._tarjeta('sinEnvio', 'Sin registro de envío', sin[0], sin[1], '#F59E0B');
+    }
+    const viejas = lista('viejas', 'Pendientes con más de 90 días', 'Ya están incluidas en el total por decidir.', pend.filter(o => this._dias(o.FECHA) > 90));
+    html += this._tarjeta('viejas', 'Con más de 90 días', viejas[0], viejas[1] + ' · incluidas en el total', '#F59E0B');
+    caja.innerHTML = html;
+  },
+
+  _pintarTrabajos() {
+    const caja = document.getElementById('panel-g-trabajos'); if (!caja) return;
+    const pry = (this._erp.proyectos) || [], P = this._plural;
+    const valor = p => parseFloat(p.VALOR) || 0;
+    const bloque = (clave, rotulo, estados, explica, color) => {
+      const l = pry.filter(p => estados.includes(p.ESTADO)).sort((a, b) => valor(b) - valor(a));
+      const total = UI.moneda(this._suma(l, valor));
+      const conFactura = estados.includes('FACTURADO') || estados.includes('COBRADO');
+      this._listas[clave] = {
+        titulo: rotulo, explica,
+        columnas: ['Proyecto', 'Cliente', conFactura ? 'Factura' : 'Aprobado', 'Valor'],
+        filas: l.map(p => [p.ID_PROYECTO, p.CLIENTE, conFactura ? (p.REF_FACTURA_SIGO || 'Sin número') : this._dia(p.FECHA_CREACION) + (p.ESTADO === 'PAUSADO' ? ' · pausado' : ''), UI.moneda(valor(p))]),
+        total
+      };
+      const pausados = l.filter(p => p.ESTADO === 'PAUSADO').length;
+      return this._tarjeta(clave, rotulo, total, P(l.length, 'proyecto', 'proyectos') + (pausados ? ' · ' + P(pausados, 'pausado', 'pausados') : ''), color);
+    };
+    caja.innerHTML =
+      bloque('porIniciar', 'Por iniciar', ['POR_INICIAR'], 'Aprobados que aún no empiezan.', '#64748B') +
+      bloque('ejecucion', 'En ejecución', ['EN_PROGRESO', 'PAUSADO'], 'En progreso, incluidos los pausados.', '#0077B6') +
+      bloque('porFacturar', 'Terminados por facturar', ['TERMINADO'], 'Trabajo entregado que todavía no se ha facturado.', '#D97706') +
+      bloque('porCobrar', 'Facturados por cobrar', ['FACTURADO'], 'Facturados que no están marcados como cobrados.', '#0B3D62') +
+      bloque('cobrados', 'Cobrados (acumulado)', ['COBRADO'], 'Proyectos marcados como cobrados.', '#4C9F2E');
+  },
+
+  _millones(v) { return '$ ' + (v / 1e6).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' M'; },
+
+  _pintarGrafica() {
+    const t = document.getElementById('panel-t-grafica');
+    if (t) t.textContent = 'Cotizado y aprobado por mes · ' + this.anio;
+    if (typeof Chart === 'undefined') return;
+    const ctx = document.getElementById('panel-chart-meses'); if (!ctx) return;
+    const cot = [], apr = [];
+    for (let m = 0; m < 12; m++) {
+      const d = this._calcular(m);
+      cot.push(this._suma(d.cotizadas, o => this._valor(o)));
+      apr.push(this._suma(d.aprobadas, o => this._valor(o)));
+    }
+    if (this.charts.meses) { try { this.charts.meses.destroy(); } catch (e) {} }
+    const barra = (label, data, color) => ({ label, data, backgroundColor: color, borderRadius: 4, borderSkipped: 'bottom', categoryPercentage: .72, barPercentage: .88 });
+    this.charts.meses = new Chart(ctx, {
+      type: 'bar',
+      data: { labels: this.MESES.map(m => m.slice(0, 3)), datasets: [barra('Cotizado', cot, '#0077B6'), barra('Aprobado', apr, '#4C9F2E')] },
       options: {
         responsive: true, maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        // Tocar un mes lo selecciona arriba: las tarjetas y sus listas pasan a ese mes.
+        onClick: (ev, items) => { if (items.length) { this.periodo = items[0].index; this.pintar(); } },
         plugins: { legend: { labels: { color: '#64748B', boxWidth: 10, font: { size: 11 } } },
-          tooltip: { callbacks: { label: (c) => c.dataset.label + ': ' + UI.moneda(c.parsed.y) } } },
-        scales: { y: { ticks: { color: '#94A3B8', callback: (v) => UI.moneda(v) }, grid: { color: '#E2E8F0' } }, x: { ticks: { color: '#94A3B8' }, grid: { display: false } } }
+          tooltip: { callbacks: { label: c => c.dataset.label + ': ' + UI.moneda(c.parsed.y) } } },
+        scales: { y: { beginAtZero: true, ticks: { color: '#64748B', callback: v => this._millones(v) }, grid: { color: '#E2E8F0' } },
+          x: { ticks: { color: '#64748B' }, grid: { display: false } } }
       }
     });
   },
 
-  // Dona de proyectos por estado — mismos colores que las badges del
-  // módulo Proyectos, para que un mismo estado se vea siempre igual en
-  // toda la app.
-  renderProyectosPorEstado(proyectos) {
-    if (typeof Chart === 'undefined') return;
-    const ctx = document.getElementById('panel-chart-proyectos-estado');
-    if (!ctx) return;
-    const ESTADOS = ['POR_INICIAR','EN_PROGRESO','PAUSADO','TERMINADO','FACTURADO','COBRADO'];
-    const conteo = ESTADOS.map(e => proyectos.filter(p => p.ESTADO === e).length);
-    const labels = ESTADOS.filter((e,i) => conteo[i] > 0);
-    const data   = conteo.filter(c => c > 0);
-    const colores = labels.map(e => this.ESTADO_HEX[e]);
-
-    if (this.charts.proyectosEstado) { try { this.charts.proyectosEstado.destroy(); } catch(e) {} }
-    if (!data.length) return;
-    this.charts.proyectosEstado = new Chart(ctx, {
-      type: 'doughnut',
-      data: { labels, datasets: [{ data, backgroundColor: colores, borderWidth: 2, borderColor: '#fff' }] },
-      options: {
-        responsive: true, maintainAspectRatio: false, cutout: '62%',
-        plugins: { legend: { position: 'right', labels: { color: '#64748B', boxWidth: 10, font: { size: 11 } } } }
-      }
-    });
+  // ── Lista detrás de cada cifra ──────────────
+  verLista(clave) {
+    const l = this._listas[clave], caja = document.getElementById('panel-lista');
+    if (!l || !caja) return;
+    const e = t => this._esc(t);
+    caja.innerHTML = '<div class="panel-lista-caja" role="dialog" aria-modal="true" aria-label="' + e(l.titulo) + '">' +
+      '<div class="panel-lista-cab"><div><h3>' + e(l.titulo) + '</h3><p>' + e(l.explica) + '</p></div>' +
+      '<button type="button" onclick="PANEL.cerrarLista()" aria-label="Cerrar">×</button></div>' +
+      '<div class="panel-lista-cuerpo">' + (l.filas.length
+        ? '<table><thead><tr>' + l.columnas.map(c => '<th>' + e(c) + '</th>').join('') + '</tr></thead><tbody>' +
+          l.filas.map(f => '<tr>' + f.map((c, i) => '<td data-col="' + e(l.columnas[i]) + '">' + e(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table>'
+        : '<p class="panel-lista-vacia">No hay registros.</p>') + '</div>' +
+      '<div class="panel-lista-pie"><span>' + this._plural(l.filas.length, 'registro', 'registros') + '</span><b>' + e(l.total) + '</b></div></div>';
+    caja.hidden = false;
+    caja.onclick = ev => { if (ev.target === caja) this.cerrarLista(); };
+    this._esc_tecla = this._esc_tecla || (ev => { if (ev.key === 'Escape') this.cerrarLista(); });
+    document.addEventListener('keydown', this._esc_tecla);
+    caja.querySelector('button').focus();
   },
 
-  renderCharts(charts) {
-    if (!charts || typeof Chart === 'undefined') return;
-
-    // Destruir anteriores si existen (solo las de Contabilidad — las de
-    // Ofertas/Proyectos se manejan en sus propias funciones)
-    ['linea','clientes','servicios'].forEach(k => { if (this.charts[k]) { try { this.charts[k].destroy(); } catch(e) {} } });
-
-    const defaults = {
-      responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: '#64748B', boxWidth: 10, font: { size: 11 } } } },
-      scales: { y: { ticks: { color: '#94A3B8' }, grid: { color: '#E2E8F0' } }, x: { ticks: { color: '#94A3B8' } } }
-    };
-
-    // Línea: Tendencia
-    const ctxLine = document.getElementById('panel-chart-linea');
-    if (ctxLine && charts.linea) {
-      this.charts.linea = new Chart(ctxLine, {
-        type: 'line',
-        data: {
-          labels: charts.linea.labels,
-          datasets: [
-            { label: 'Ventas',  data: charts.linea.ventas, borderColor: '#4C9F2E', backgroundColor: 'rgba(76,159,46,0.08)', tension: 0.4, fill: true },
-            { label: 'Gastos',  data: charts.linea.gastos, borderColor: '#EF4444', backgroundColor: 'rgba(239,68,68,0.08)', tension: 0.4, fill: true }
-          ]
-        },
-        options: defaults
-      });
-    }
-
-    // Dona: Top clientes
-    const ctxBar = document.getElementById('panel-chart-clientes');
-    if (ctxBar && charts.barras) {
-      this.charts.clientes = new Chart(ctxBar, {
-        type: 'doughnut',
-        data: {
-          labels: charts.barras.labels,
-          datasets: [{ data: charts.barras.valores, backgroundColor: ['#4C9F2E','#0077B6','#8B5CF6','#F59E0B','#EF4444'], borderWidth: 0 }]
-        },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { color: '#64748B', boxWidth: 10 } } } }
-      });
-    }
-
-    // Barras horizontales: Top servicios
-    const ctxSrv = document.getElementById('panel-chart-servicios');
-    if (ctxSrv && charts.servicios) {
-      this.charts.servicios = new Chart(ctxSrv, {
-        type: 'bar',
-        data: {
-          labels: charts.servicios.labels,
-          datasets: [{ label: 'Ventas', data: charts.servicios.valores, backgroundColor: '#F59E0B', borderRadius: 4 }]
-        },
-        options: { ...defaults, indexAxis: 'y', plugins: { legend: { display: false } } }
-      });
-    }
+  cerrarLista() {
+    const caja = document.getElementById('panel-lista');
+    if (caja) { caja.hidden = true; caja.innerHTML = ''; }
+    if (this._esc_tecla) document.removeEventListener('keydown', this._esc_tecla);
   }
 };
