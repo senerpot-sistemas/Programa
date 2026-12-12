@@ -52,6 +52,7 @@ const PROYECTOS = {
     const tbody = document.getElementById('pry-tbody');
     if (!tbody) return;
     tbody.innerHTML = '';
+    this.renderRevisiones();
     let lista = [...(this.DB.proyectos || [])].reverse();
     // Filtro por cliente: se combina con el de estado; no distingue mayúsculas ni tildes y basta una parte del nombre.
     const plano = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -226,6 +227,7 @@ const PROYECTOS = {
       // No hace falta poblarSelectOfertas()/poblarSelectClientes(): esta
       // acción no toca DB.historial ni DB.clientes.
       const res = await API.call('crearProyecto', { nombre, cliente, idOferta, valor, tecnico, notas });
+      if (!res.exito) { UI.toast(res.error, 'err'); return; }
       DatosERP.invalidar();
       Store.upsert(this.DB.proyectos, res.data);
       this.renderTabla(document.getElementById('pry-filtro-estado')?.value || '');
@@ -286,6 +288,7 @@ const PROYECTOS = {
           </div>
         </div>
       </div>
+      ${this.bloqueFactura(p, id)}
       ${this.bloqueFechas(p, id)}
       ${p.NOTAS ? `<div style="background:#f9fafb;padding:10px;border-radius:6px;font-size:13px;margin-bottom:14px;"><b>Notas:</b> ${p.NOTAS}</div>` : ''}
       <div style="border-top:1px solid var(--border);padding-top:14px;margin-bottom:14px;">
@@ -343,6 +346,78 @@ const PROYECTOS = {
     if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
     m = /^\d{4}-\d{2}-\d{2}/.exec(s); return m ? m[0] : '';
   },
+  bloqueFactura(p, id) {
+    const puede = typeof AUTH === 'undefined' || ['ADMINISTRADOR', 'TECNICO', 'INGENIERIA'].includes(AUTH.rol);
+    if (!puede || !['TERMINADO', 'FACTURADO', 'COBRADO'].includes(p.ESTADO)) return '';
+    const v = String(p.REF_FACTURA_SIGO || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    return '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px;"><label style="flex:1;min-width:180px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Número de factura' +
+      '<input type="text" id="pry-f-factura" maxlength="40" value="' + v + '" placeholder="Ej: FES 24" style="display:block;width:100%;margin-top:4px;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:13px;"></label>' +
+      '<button class="btn-primary-sm" onclick="PROYECTOS.guardarFactura(\'' + id + '\',this)">Guardar factura</button></div>';
+  },
+
+  async guardarFactura(id, btn) {
+    if (this._guardandoFactura) return;
+    const p = (this.DB.proyectos || []).find(x => x.ID_PROYECTO === id);
+    const ref = (document.getElementById('pry-f-factura')?.value || '').trim();
+    if (!p) return;
+    if (!ref) { UI.toast('Escriba el número de la factura', 'warn'); return; }
+    this._guardandoFactura = true;
+    if (btn) btn.disabled = true;
+    try {
+      const res = await API.call('actualizarEstadoProyecto', { id, estado: p.ESTADO, refFacturaSigo: ref });
+      if (!res.exito) { UI.toast(res.error, 'err'); return; }
+      Store.upsert(this.DB.proyectos, res.data);
+      DatosERP.invalidar();
+      this.renderTabla(document.getElementById('pry-filtro-estado')?.value || '');
+      UI.toast('Factura guardada', 'ok');
+    } catch(e) { UI.toast(e.message, 'err'); }
+    finally { this._guardandoFactura = false; if (btn) btn.disabled = false; }
+  },
+
+  // ── DATOS POR REVISAR (solo administrador): lo que descuadra el Panel ──
+  revisiones() {
+    const pry = this.DB.proyectos || [], ofs = this.DB.historial || [];
+    const k = v => String(v || '').trim().toUpperCase(), num = v => parseFloat(String(v || '0').replace(/[^0-9]/g, '')) || 0;
+    const porOferta = {}, veces = {};
+    pry.forEach(p => { veces[p.ID_PROYECTO] = (veces[p.ID_PROYECTO] || 0) + 1; if (k(p.ID_OFERTA)) (porOferta[k(p.ID_OFERTA)] = porOferta[k(p.ID_OFERTA)] || []).push(p); });
+    const r = [], agrega = (titulo, lista) => { if (lista.length) r.push({ titulo, lista }); };
+    agrega('Números de proyecto repetidos', Object.keys(veces).filter(i => veces[i] > 1));
+    agrega('Ofertas con más de un proyecto', Object.values(porOferta).filter(l => l.length > 1).map(l => l[0].ID_OFERTA + ': ' + l.map(p => p.ID_PROYECTO).join(' y ')));
+    agrega('Ofertas aprobadas sin proyecto', ofs.filter(o => o.ESTADO === 'APROBADA' && !porOferta[k(o.ID_OFERTA)]).map(o => o.ID_OFERTA + ' · ' + o.CLIENTE + ' · ' + UI.moneda(num(o.TOTAL))));
+    const dif = [];
+    ofs.forEach(o => (porOferta[k(o.ID_OFERTA)] || []).forEach(p => { const v = Math.round(Number(p.VALOR) || 0); if (num(o.TOTAL) && v !== num(o.TOTAL)) dif.push(p.ID_PROYECTO + ': ' + UI.moneda(v) + ' / oferta ' + o.ID_OFERTA + ': ' + UI.moneda(num(o.TOTAL))); }));
+    agrega('Valor distinto al de su oferta (confirme si son adicionales)', dif);
+    agrega('Facturados sin número de factura', pry.filter(p => ['FACTURADO', 'COBRADO'].includes(p.ESTADO) && !String(p.REF_FACTURA_SIGO || '').trim()).map(p => p.ID_PROYECTO + ' · ' + p.CLIENTE));
+    const term = pry.filter(p => p.ESTADO === 'TERMINADO');
+    agrega('Terminados sin facturar (' + UI.moneda(term.reduce((s, p) => s + (Number(p.VALOR) || 0), 0)) + ')', term.map(p => p.ID_PROYECTO + ' · ' + p.CLIENTE + ' · ' + UI.moneda(Number(p.VALOR) || 0)));
+    return r;
+  },
+
+  renderRevisiones() {
+    const caja = document.getElementById('pry-revisar');
+    if (!caja) return;
+    const admin = typeof AUTH === 'undefined' || AUTH.rol === 'ADMINISTRADOR';
+    const r = admin ? this.revisiones() : [];
+    const total = r.reduce((s, x) => s + x.lista.length, 0);
+    const abierto = !!caja.querySelector('details[open]');
+    caja.innerHTML = '';
+    if (!total) return;
+    const d = document.createElement('details');
+    d.open = abierto;
+    d.style.cssText = 'margin:0 0 12px;padding:10px 14px;border:1px solid #F59E0B;border-radius:8px;background:#FFFBEB;font-size:13px;';
+    const s = document.createElement('summary');
+    s.style.cssText = 'cursor:pointer;font-weight:700;color:#92400E;';
+    s.textContent = 'Datos por revisar: ' + total;
+    d.appendChild(s);
+    r.forEach(x => {
+      const h = document.createElement('div'); h.style.cssText = 'margin-top:10px;font-weight:700;color:#334155;'; h.textContent = x.titulo + ' (' + x.lista.length + ')'; d.appendChild(h);
+      const ul = document.createElement('ul'); ul.style.cssText = 'margin:4px 0 0;padding-left:18px;color:#475569;';
+      x.lista.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+      d.appendChild(ul);
+    });
+    caja.appendChild(d);
+  },
+
   bloqueFechas(p, id) {
     const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
     const campo = (inputId, rotulo, valor) => '<label style="flex:1;min-width:140px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">' + rotulo +
@@ -715,9 +790,12 @@ const PROYECTOS = {
     const input    = prompt(`Estado actual: ${p.ESTADO}\n\nNuevo estado:\n${opciones}\n\nIngrese número:`);
     if (!input) return;
     const idx = parseInt(input) - 1;
-    if (idx < 0 || idx >= this.ESTADOS.length) { UI.toast('Opción inválida', 'warn'); return; }
+    if (!(idx >= 0 && idx < this.ESTADOS.length)) { UI.toast('Opción inválida: escriba el número de la lista', 'warn'); return; }
     const nuevoEstado    = this.ESTADOS[idx];
-    const refFacturaSigo = ['FACTURADO','COBRADO'].includes(nuevoEstado) ? (prompt('N° Factura SIGO (opcional):') || '') : '';
+    const facturado = ['FACTURADO','COBRADO'].includes(nuevoEstado);
+    const faltaRef = facturado && !String(p.REF_FACTURA_SIGO || '').trim();
+    const refFacturaSigo = facturado ? (prompt(faltaRef ? 'Número de la factura (obligatorio):' : 'Número de la factura (deje vacío para conservar ' + p.REF_FACTURA_SIGO + '):') || '').trim() : '';
+    if (faltaRef && !refFacturaSigo) { UI.toast('Para marcarlo como ' + nuevoEstado.toLowerCase() + ' escriba el número de la factura', 'warn'); return; }
     this._cambiandoEstadoProyecto = true;
     if (btn) UI.spinIcon(btn, true);
     try {

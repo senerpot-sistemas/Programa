@@ -954,12 +954,22 @@ const OFERTAS = {
   // ──────────────────────────────────────────
   //  GUARDAR BORRADOR
   // ──────────────────────────────────────────
+  // Antes de cambiar el valor de una oferta ya aprobada se avisa qué le pasa a su proyecto.
+  _confirmarCambioAprobada(consec, total) {
+    const previa = (this.DB.historial || []).find(h => String(h.ID_OFERTA) === String(consec));
+    if (!previa || previa.ESTADO !== 'APROBADA') return true;
+    const antes = this.parseTotalOferta(previa.TOTAL), nuevo = this.parseTotalOferta(total);
+    if (antes === nuevo) return true;
+    return UI.confirmar('La oferta ' + consec + ' ya está APROBADA por ' + UI.moneda(antes) + ' y va a quedar en ' + UI.moneda(nuevo) + '.\n\nSu proyecto tomará el valor nuevo, salvo que ya esté facturado o tenga un valor distinto. ¿Continuar?');
+  },
+
   async guardarBorrador(btn) {
     if (this._guardandoBorrador) return;
     const datos = this.recuperarFormulario();
     if (!datos) { UI.toast('Seleccione un cliente', 'warn'); return; }
     const consec = document.getElementById('of-consecutivo').value.trim();
     if (!consec) { UI.toast('Ingrese el N° de oferta', 'warn'); return; }
+    if (!this._confirmarCambioAprobada(consec, document.getElementById('of-total').textContent)) return;
     this._guardandoBorrador = true;
     if (btn) UI.spin(btn, true);
     try {
@@ -972,6 +982,7 @@ const OFERTAS = {
       this.renderTablaHistorial();
       this.renderDashboardOfertas(); // DB.historial mutó — redibujar el dashboard
       UI.toast('Borrador guardado', 'ok');
+      if (res.data && res.data._avisoProyecto) UI.toast(res.data._avisoProyecto, 'warn');
       this.tab('historial');
     } catch(e) { UI.toast(e.message, 'err'); }
     finally { this._guardandoBorrador = false; if (btn) UI.spin(btn, false); }
@@ -990,6 +1001,7 @@ const OFERTAS = {
       if (errores.length) { UI.toast(errores[0], 'warn'); return; }
     }
     datos.total = document.getElementById('of-total').textContent;
+    if (!this._confirmarCambioAprobada(datos.consecutivo, datos.total)) return;
     this._generandoDocumento = true;
     UI.spin(btn, true);
     try {
