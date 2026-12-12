@@ -714,7 +714,13 @@
           <div class="panel-section-head"><h4><span class="dot"></span><span id="panel-t-grafica">Cotizado y aprobado por mes</span></h4></div>
           <div class="chart-card panel-chart"><div style="height:270px;"><canvas id="panel-chart-meses" role="img" aria-label="Valor cotizado y aprobado por mes"></canvas></div></div>
 
-          <p class="panel-nota">Los valores son los totales de cada oferta. Contabilidad se mostrará aquí cuando esté registrada.</p>
+          <div id="panel-contab" hidden>
+            <div class="panel-section-head"><h4><span class="dot"></span><span id="panel-t-contab">Contabilidad registrada</span></h4></div>
+            <div class="metric-grid panel-kpis" id="panel-g-contab"></div>
+            <p class="panel-nota">Cifras parciales: solo lo que ya está registrado. No calcule utilidad con ellas todavía.</p>
+          </div>
+
+          <p class="panel-nota">En ofertas y trabajos, los valores son los totales de cada oferta.</p>
         </div>
         <div id="panel-lista" class="panel-lista" hidden></div>
       </div>
@@ -1748,7 +1754,7 @@
 <!-- Chart.js para el dashboard -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
-<script src="js/api.js?v=20261212e"></script>
+<script src="js/api.js?v=20261212f"></script>
 <script src="js/auth.js?v=20261212e"></script>
 <script src="js/ofertas.js?v=20261212c"></script>
 <script src="js/ofertas_nodia.js?v=20261130a"></script>
@@ -1760,7 +1766,7 @@
 <script src="js/contabilidad.js?v=20261113b"></script>
 <script src="js/siigo_lector.js?v=g1"></script>
 <script src="js/siigo_ui.js?v=g1"></script>
-<script src="js/modulos.js?v=20261212e"></script>
+<script src="js/modulos.js?v=20261212f"></script>
 
 <style>
   /* KPI cards */

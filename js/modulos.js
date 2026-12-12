@@ -1054,6 +1054,7 @@ const PANEL = {
   anio: null,
   _erp: null,
   _estado: null,       // { idOferta: {env, arch, cerr} } del Historial; null si no se pudo leer
+  _docs: null,         // documentos contables; null si el rol no los ve o no se pudieron leer
   _listas: {},
 
   MESES: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
@@ -1076,7 +1077,7 @@ const PANEL = {
   },
 
   async _cargar() {
-    const [erp] = await Promise.all([DatosERP.obtener(), this.cargarEstado()]);
+    const [erp] = await Promise.all([DatosERP.obtener(), this.cargarEstado(), this._cargarContabilidad()]);
     this._erp = erp;
     let hora = Date.now();
     try { hora = JSON.parse(localStorage.getItem(API._clavesCache('obtenerDatos', {}))).t || hora; } catch (e) {}
@@ -1094,6 +1095,17 @@ const PANEL = {
     } catch (e) { return false; }
   },
 
+  _veContabilidad() { return typeof AUTH === 'undefined' || ['ADMINISTRADOR', 'ADMINISTRATIVO', 'GERENTE_ADMINISTRATIVO'].includes(AUTH.rol); },
+
+  async _cargarContabilidad() {
+    this._docs = null;
+    if (!this._veContabilidad()) return;
+    try {
+      const r = await API.callCached('panelContabilidad', {}, 180);
+      if (r && r.exito) this._docs = r.documentos;
+    } catch (e) {}
+  },
+
   // Al volver a entrar al Panel: mismos datos que el resto de la app (no se vuelve a pedir si siguen vigentes).
   async refrescar() {
     try { await this._cargar(); this.pintar(); } catch (e) {}
@@ -1103,6 +1115,7 @@ const PANEL = {
     if (btn) btn.disabled = true;
     DatosERP.invalidar();
     API.clearCache('panelEstadoOfertas', {});
+    API.clearCache('panelContabilidad', {});
     try { await this._cargar(); this.pintar(); UI.toast('Panel actualizado', 'ok'); }
     catch (e) { UI.toast(e.message, 'err'); }
     finally { if (btn) btn.disabled = false; }
@@ -1161,6 +1174,7 @@ const PANEL = {
     this._pintarOfertas();
     this._pintarPendientes();
     this._pintarTrabajos();
+    this._pintarContabilidad();
     this._pintarGrafica();
     const c = this._corte;
     const corte = document.getElementById('panel-corte');
@@ -1283,6 +1297,41 @@ const PANEL = {
       bloque('porFacturar', 'Terminados por facturar', ['TERMINADO'], 'Trabajo entregado que todavía no se ha facturado.', '#D97706') +
       bloque('porCobrar', 'Facturados por cobrar', ['FACTURADO'], 'Facturados que no están marcados como cobrados.', '#0B3D62') +
       bloque('cobrados', 'Cobrados (acumulado)', ['COBRADO'], 'Proyectos marcados como cobrados.', '#4C9F2E');
+  },
+
+  // Lo que se ha registrado. Los pagos (egresos) no se suman a las compras: pagan esas mismas facturas.
+  _pintarContabilidad() {
+    const caja = document.getElementById('panel-g-contab'), bloque = document.getElementById('panel-contab');
+    if (!caja || !bloque) return;
+    bloque.hidden = !this._veContabilidad();
+    if (bloque.hidden) return;
+    if (!this._docs) { caja.innerHTML = '<p class="panel-nota">No se pudo leer la contabilidad. Toque «Actualizar».</p>'; return; }
+    const per = this._nombrePeriodo(), P = this._plural;
+    const t = document.getElementById('panel-t-contab');
+    if (t) t.textContent = 'Contabilidad registrada · ' + per;
+    const orden = f => { const x = this._fecha(f); return x ? x.a * 10000 + x.m * 100 + x.d : 0; };
+    const bloqueDe = (clave, rotulo, docs, explica, color, valorDe, sinDatos) => {
+      const l = [...docs].sort((a, b) => orden(b.fecha) - orden(a.fecha));
+      const total = this._suma(l, valorDe);
+      this._listas[clave] = { titulo: rotulo + ' · ' + per, explica, columnas: ['Documento', 'Tercero', 'Fecha', 'Valor'],
+        filas: l.map(d => [d.id, d.tercero, d.fecha, UI.moneda(valorDe(d))]), total: UI.moneda(total) };
+      return this._tarjeta(clave, rotulo, UI.moneda(total), l.length ? P(l.length, 'documento', 'documentos') + ' · el último del ' + l[0].fecha : sinDatos, color);
+    };
+    const del = tipos => this._docs.filter(d => tipos.includes(d.tipo) && this._enPeriodo(d.fecha));
+    const signo = d => d.tipo === 'NCR' ? -d.total : d.total;
+    const deudas = this._docs.filter(d => ['FV', 'CC', 'ND'].includes(d.tipo) && d.saldo > 0);
+    const hayRecibos = this._docs.some(d => d.tipo === 'RC');
+    const nada = 'Nada registrado en el período';
+    caja.innerHTML =
+      bloqueDe('cVentas', 'Ventas', del(['FV', 'CC', 'ND', 'NCR']), 'Facturas de venta, cuentas de cobro y notas débito, menos las notas crédito.', '#4C9F2E', signo, nada) +
+      bloqueDe('cCompras', 'Compras', del(['FC']), 'Facturas de compra registradas.', '#D32F2F', d => d.total, nada) +
+      bloqueDe('cPagos', 'Pagos hechos', del(['CE']), 'Comprobantes de egreso. No se suman a las compras: son su pago.', '#D97706', d => d.total, nada) +
+      bloqueDe('cCobros', 'Cobros recibidos', del(['RC']), 'Recibos de caja.', '#0077B6', d => d.total, hayRecibos ? nada : 'Aún no hay recibos de caja');
+    // Por cobrar es el saldo de hoy, no depende del período.
+    const l = [...deudas].sort((a, b) => b.saldo - a.saldo), total = this._suma(l, d => d.saldo);
+    this._listas.cCartera = { titulo: 'Por cobrar según contabilidad', explica: 'Saldo de ventas sin recibo de caja, de cualquier fecha.',
+      columnas: ['Documento', 'Tercero', 'Fecha', 'Saldo'], filas: l.map(d => [d.id, d.tercero, d.fecha, UI.moneda(d.saldo)]), total: UI.moneda(total) };
+    caja.innerHTML += this._tarjeta('cCartera', 'Por cobrar · hoy', UI.moneda(total), P(l.length, 'documento con saldo', 'documentos con saldo') + (hayRecibos ? '' : ' · falta registrar los cobros'), '#0B3D62');
   },
 
   _millones(v) { return '$ ' + (v / 1e6).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' M'; },
