@@ -69,19 +69,26 @@ const PROYECTOS = {
       tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#888;">' + (filtroEstado === 'ACTIVOS' ? 'No hay proyectos activos.' : filtroEstado === 'FACTURADOS_COBRADOS' ? 'No hay proyectos facturados ni cobrados.' : 'No hay proyectos. Crea uno nuevo.') + '</td></tr>';
       return;
     }
+    // Números repetidos: se marcan y se corrigen aquí; «Ver» y «Cambiar estado» actuarían sobre el otro.
+    const veces = {}; (this.DB.proyectos || []).forEach(x => veces[x.ID_PROYECTO] = (veces[x.ID_PROYECTO] || 0) + 1);
+    const admin = typeof AUTH === 'undefined' || AUTH.rol === 'ADMINISTRADOR';
     lista.forEach(p => {
       const badgeClass = this.ESTADO_COLORS[p.ESTADO] || 'badge-gray';
+      const repetido = veces[p.ID_PROYECTO] > 1;
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><b>${p.ID_PROYECTO}</b></td>
+        <td><b>${p.ID_PROYECTO}</b>${repetido ? '<div style="color:#DC2626;font-size:11px;font-weight:700;">Número repetido</div><div style="color:#64748B;font-size:11px;">' + (p.ID_OFERTA || 'sin oferta') + '<br>creado ' + String(p.FECHA_CREACION || '').slice(0, 10) + '</div>' : ''}</td>
         <td>${p.NOMBRE || '-'}${(this._objetos && this._objetos[p.ID_PROYECTO]) ? '<div style="font-size:11.5px;color:#64748B;font-weight:400;margin-top:2px;line-height:1.3;max-width:420px;">' + String(this._objetos[p.ID_PROYECTO]).replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>' : ''}</td>
         <td>${p.CLIENTE || '-'}</td>
         <td>${UI.moneda(p.VALOR || 0)}</td>
         <td><span class="badge ${badgeClass}">${p.ESTADO || '-'}</span></td>
         <td>${p.REF_FACTURA_SIGO || '<span style="color:#ccc">—</span>'}</td>
-        <td style="text-align:center;white-space:nowrap;">
-          <button class="btn-row-action" onclick="PROYECTOS.abrirDetalle('${p.ID_PROYECTO}',this)">Ver</button>
-          <button class="btn-row-more" onclick="PROYECTOS.cambiarEstado('${p.ID_PROYECTO}',this)">Cambiar estado</button>
+        <td style="text-align:center;white-space:${repetido ? 'normal' : 'nowrap'};">
+          ${!repetido ? `<button class="btn-row-action" onclick="PROYECTOS.abrirDetalle('${p.ID_PROYECTO}',this)">Ver</button>
+          <button class="btn-row-more" onclick="PROYECTOS.cambiarEstado('${p.ID_PROYECTO}',this)">Cambiar estado</button>`
+            : admin ? `<button class="btn-row-action" onclick="PROYECTOS.corregirRepetido(${Number(p._rowIndex)},'renumerar',this)">Dar número nuevo</button>
+          <button class="btn-danger-sm" onclick="PROYECTOS.corregirRepetido(${Number(p._rowIndex)},'eliminar',this)">Eliminar este</button>`
+            : '<span style="font-size:11px;color:#64748B;">Pídale al administrador que lo corrija</span>'}
         </td>`;
       tbody.appendChild(tr);
     });
@@ -732,6 +739,27 @@ const PROYECTOS = {
       UI.toast('Proyecto eliminado', 'ok');
     } catch(e) { UI.toast(e.message, 'err'); }
     finally { this._eliminandoProyecto = false; if (btn) UI.spin(btn, false); }
+  },
+
+  /** Actúa sobre la fila exacta de un número repetido (no sobre «el primero» con ese número). */
+  async corregirRepetido(fila, accion, btn) {
+    if (this._corrigiendoRepetido) return;
+    const p = (this.DB.proyectos || []).find(x => Number(x._rowIndex) === Number(fila));
+    if (!p) return;
+    const cual = p.ID_PROYECTO + ' — ' + p.CLIENTE + ' (' + (p.ID_OFERTA || 'sin oferta') + ', creado ' + String(p.FECHA_CREACION || '').slice(0, 10) + ', ' + UI.moneda(p.VALOR || 0) + ', ' + p.ESTADO + ')';
+    if (!UI.confirmar(accion === 'eliminar' ? '¿Eliminar ESTE proyecto?\n\n' + cual + '\n\nNo se puede deshacer.'
+      : '¿Dar un número nuevo a este proyecto?\n\n' + cual + '\n\nLos comentarios, presupuesto y compras ya guardados se quedan con el número ' + p.ID_PROYECTO + '.')) return;
+    this._corrigiendoRepetido = true;
+    if (btn) btn.disabled = true;
+    try {
+      const res = await API.call('corregirProyectoRepetido', { idProyecto: p.ID_PROYECTO, accion, fila: p._rowIndex, cliente: p.CLIENTE, nombre: p.NOMBRE, idOferta: p.ID_OFERTA });
+      if (!res.exito) { UI.toast(res.error, 'err'); }
+      else UI.toast(accion === 'eliminar' ? 'Proyecto repetido eliminado' : 'Ahora es el ' + res.idNuevo, 'ok');
+      DatosERP.invalidar();
+      await this.init();
+      this.renderTabla(document.getElementById('pry-filtro-estado')?.value || '');
+    } catch(e) { UI.toast(e.message, 'err'); }
+    finally { this._corrigiendoRepetido = false; if (btn) btn.disabled = false; }
   },
 
   cerrarModal(id) {
