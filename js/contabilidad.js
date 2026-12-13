@@ -443,7 +443,7 @@ const CONTABILIDAD = {
     try {
       const r = await API.call('procesarDocumento', pkg);
       if (r.exito) {
-        API.clearCache('obtenerDatosERP', {}); // la cartera cambió — que la próxima carga la traiga fresca
+        API.clearCache('obtenerDatosERP', {}); if (typeof DatosERP !== 'undefined') DatosERP.invalidar(); // la cartera cambió — que la próxima carga la traiga fresca
         UI.toast('✅ Guardado: ' + r.consecutivo, 'ok');
         if (r.url) window.open(r.url, '_blank');
         this.resetForm();
@@ -549,7 +549,7 @@ const CONTABILIDAD = {
     try {
       const res = await API.call('anularDocumento', { id: idDoc, motivo });
       if (!res.exito) { UI.toast(res.error, 'err'); return; }
-      API.clearCache('obtenerDatosERP', {}); // la cartera cambió — que la próxima carga la traiga fresca
+      API.clearCache('obtenerDatosERP', {}); if (typeof DatosERP !== 'undefined') DatosERP.invalidar(); // la cartera cambió — que la próxima carga la traiga fresca
       UI.toast(res.mensaje, 'ok');
       this.buscarHistorial();
     } catch(e) { UI.toast(e.message, 'err'); }

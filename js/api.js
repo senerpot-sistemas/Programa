@@ -39,7 +39,7 @@ const API = {
     'obtenerDatos', 'obtenerDatosERP', 'getDashboard', 'panelEstadoOfertas', 'panelContabilidad', 'obtenerDetalleOferta',
     'obtenerDetalleNCR', 'obtenerPresupuestoProyecto', 'obtenerComentariosProyecto',
     'consultarHistorial', 'obtenerBancos', 'generarReporte', 'listarUsuarios',
-    'obtenerProyectos', 'obtenerDetalleProyecto', 'obtenerAlmacen', 'obtenerResumenCampo', 'listarResponsables', 'obtenerObjetosProyectos',
+    'obtenerProyectos', 'obtenerDetalleProyecto', 'obtenerAlmacen', 'obtenerResumenCampo', 'listarResponsables', 'obtenerObjetosProyectos', 'facturasDeProyecto', 'proyectosParaFactura',
     'cargarDocEdicion', 'calcularIVA', 'calcularRenta', 'siigoPrevisualizar'
   ],
 

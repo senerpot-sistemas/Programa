@@ -289,6 +289,7 @@ const PROYECTOS = {
         </div>
       </div>
       ${this.bloqueFactura(p, id)}
+      ${this._veFacturas() ? '<div id="pry-ventas" style="margin-bottom:14px;font-size:12.5px;color:#64748B;">Leyendo facturas…</div>' : ''}
       ${this.bloqueFechas(p, id)}
       ${p.NOTAS ? `<div style="background:#f9fafb;padding:10px;border-radius:6px;font-size:13px;margin-bottom:14px;"><b>Notas:</b> ${p.NOTAS}</div>` : ''}
       <div style="border-top:1px solid var(--border);padding-top:14px;margin-bottom:14px;">
@@ -325,6 +326,7 @@ const PROYECTOS = {
       </div>`;
     document.getElementById('pry-modal-detalle')?.classList.add('open');
     document.getElementById('pry-detalle-id').value = id;
+    this.cargarVentas(id);
     this._presupuestoPendiente = []; // limpio al abrir — no arrastrar líneas sin guardar de otro proyecto
     this.poblarDatalistCompras();
     this._gastoCampo = null;   // limpio al abrir — no arrastrar el total de campo de otro proyecto
@@ -346,6 +348,52 @@ const PROYECTOS = {
     if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
     m = /^\d{4}-\d{2}-\d{2}/.exec(s); return m ? m[0] : '';
   },
+  // ── FACTURAS DEL PROYECTO (contabilidad) ──
+  _veFacturas() { return typeof AUTH === 'undefined' || ['ADMINISTRADOR', 'GERENTE_ADMINISTRATIVO', 'COMERCIAL', 'INGENIERIA'].includes(AUTH.rol); },
+  _ligaFacturas() { return typeof AUTH === 'undefined' || ['ADMINISTRADOR', 'GERENTE_ADMINISTRATIVO'].includes(AUTH.rol); },
+  async cargarVentas(id) {
+    const caja = document.getElementById('pry-ventas'); if (!caja) return;
+    const p = (this.DB.proyectos || []).find(x => x.ID_PROYECTO === id); if (!p) return;
+    const E = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    let r; try { r = await API.call('facturasDeProyecto', { idProyecto: id }); } catch (e) { r = null; }
+    if (document.getElementById('pry-detalle-id')?.value !== id) return;
+    if (!r || !r.exito) { caja.innerHTML = '<div style="font-size:12.5px;color:#B45309;">No se pudieron leer las facturas.</div>'; return; }
+    const valor = parseFloat(p.VALOR) || 0, edita = this._ligaFacturas();
+    const palabras = String(p.CLIENTE || '').toUpperCase().split(/\W+/).filter(w => w.length > 3);
+    const parecida = f => palabras.some(w => String(f.tercero).toUpperCase().includes(w));
+    const libres = r.libres.slice().sort((a, b) => Number(parecida(b)) - Number(parecida(a)));
+    const fila = f => '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0;border-bottom:1px solid #f1f5f9;"><span><b>' + E(f.numero || f.id) + '</b>' + (f.numero ? ' <span style="color:#94a3b8;">' + E(f.id) + '</span>' : '') + ' · ' + E(f.fecha) + ' · ' + UI.moneda(f.total) + (f.saldo > 0.5 ? ' <span style="color:#B45309;">· por cobrar ' + UI.moneda(f.saldo) + '</span>' : ' <span style="color:#0F766E;">· cobrada</span>') + '</span>' +
+      (edita ? '<button class="btn-icon" title="Quitar del proyecto" onclick="PROYECTOS.quitarFactura(\'' + E(id) + '\',\'' + E(f.id) + '\',this)">✕</button>' : '') + '</div>';
+    caja.innerHTML = '<div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;margin-bottom:6px;">Facturas de contabilidad</div>' +
+      (r.facturas.length ? '<div style="font-size:13px;margin-bottom:4px;"><b style="color:' + (r.facturado >= valor - 1 ? '#0F766E' : '#B45309') + ';">Facturado ' + UI.moneda(r.facturado) + ' de ' + UI.moneda(valor) + '</b></div><div style="font-size:12.5px;">' + r.facturas.map(fila).join('') + '</div>'
+        : '<div style="font-size:12.5px;color:#64748B;">Todavía no tiene facturas ligadas.</div>') +
+      (edita && libres.length ? '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;"><select id="pry-factura-libre" style="flex:1;min-width:180px;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:12.5px;"><option value="">— Elija una factura —</option>' +
+        libres.map(f => '<option value="' + E(f.id) + '">' + E((f.numero || f.id) + ' · ' + f.fecha + ' · ' + String(f.tercero).slice(0, 26) + ' · ' + UI.moneda(f.total)) + '</option>').join('') +
+        '</select><button class="btn-primary-sm" onclick="PROYECTOS.ligarFactura(\'' + E(id) + '\',this)">Ligar factura</button></div>' : '');
+  },
+  async _cambiarFactura(id, accion, params, btn, hecho) {
+    if (this._ligando) return; this._ligando = true; if (btn) btn.disabled = true;
+    try {
+      const r = await API.call(accion, params);
+      if (!r || r.exito === false) { UI.toast((r && r.error) || 'No se pudo completar', 'err'); return; }
+      DatosERP.invalidar();
+      const lista = await API.call('obtenerProyectos');
+      this.DB.proyectos = Array.isArray(lista) ? lista : (lista.data || lista.proyectos || this.DB.proyectos);
+      this.renderTabla(document.getElementById('pry-filtro-estado')?.value || '');
+      UI.toast(hecho, 'ok');
+      await this.abrirDetalle(id);
+    } catch (e) { UI.toast(e.message, 'err'); }
+    finally { this._ligando = false; if (btn) btn.disabled = false; }
+  },
+  ligarFactura(id, btn) {
+    const d = document.getElementById('pry-factura-libre')?.value; if (!d) { UI.toast('Elija la factura', 'warn'); return; }
+    return this._cambiarFactura(id, 'vincularFactura', { idDoc: d, idProyecto: id }, btn, 'Factura ligada al proyecto');
+  },
+  quitarFactura(id, idDoc, btn) {
+    if (!UI.confirmar('¿Quitar la factura ' + idDoc + ' de este proyecto? La factura no se borra.')) return;
+    return this._cambiarFactura(id, 'desvincularFactura', { idDoc }, btn, 'Factura quitada del proyecto');
+  },
+
   bloqueFactura(p, id) {
     const puede = typeof AUTH === 'undefined' || ['ADMINISTRADOR', 'TECNICO', 'INGENIERIA'].includes(AUTH.rol);
     if (!puede || !['TERMINADO', 'FACTURADO', 'COBRADO'].includes(p.ESTADO)) return '';

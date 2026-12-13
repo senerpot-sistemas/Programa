@@ -145,7 +145,9 @@
       let o = ''; L.slice(iObs, iFinObs > iObs ? iFinObs : iObs + 4).forEach((l, i) => { l = i === 0 ? l.replace(/^Observaciones:?\s*/i, '') : l; o += (o && !/-$/.test(o) ? ' ' : '') + l; });
       f.observaciones = o.trim();
     } else f.observaciones = '';
-    { const m = /\bOferta\s+([A-Z]{2,6}-\d{2}-\d{2,5})/i.exec(f.observaciones); f.ofertaRef = m ? m[1].toUpperCase() : ''; }
+    { // Siigo escribe «OFERTA ECONÓMICA -DIV-26-005», «Oferta DIV-26-036» o solo «INSP-26-024 …»
+      const m = /\b((?:DIV|INSP|MTTO)\s?-\s?\d{2}\s?-\s?\d{2,5}B?)\b/i.exec(f.observaciones) || /\bOferta\s+([A-Z]{2,6}-\d{2}-\d{2,5})/i.exec(f.observaciones);
+      f.ofertaRef = m ? m[1].replace(/\s/g, '').toUpperCase() : ''; }
     f.ok = errores.length === 0;
     return { factura: f, checks, avisos, errores, ok: errores.length === 0 };
   }
