@@ -90,7 +90,7 @@ const CONTABILIDAD = {
     const tabAuto = document.getElementById('ct-tab-auto-lbl');
 
     if (lblTerc) {
-      const labels = { FV:'CLIENTE', CC:'CLIENTE', ND:'CLIENTE', FC:'PROVEEDOR', CE:'PROVEEDOR', NCR:'PROVEEDOR', RC:'RECIBIDO DE', NC:'TERCERO' };
+      const labels = { FV:'CLIENTE', CC:'CLIENTE', ND:'CLIENTE', FC:'PROVEEDOR', CE:'PROVEEDOR', NCR:'CLIENTE', RC:'RECIBIDO DE', NC:'TERCERO' };
       lblTerc.textContent = labels[td] || 'TERCERO';
     }
 
@@ -152,15 +152,18 @@ const CONTABILIDAD = {
 
   setFechaHoy() {
     const input = document.getElementById('ct-fecha');
-    if (input) input.valueAsDate = new Date();
+    if (input) input.value = this.hoyLocal();
   },
+
+  // valueAsDate usa la hora de Londres: después de las 7 p. m. ponía la fecha de mañana.
+  hoyLocal() { return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); },
 
   setFechasReporte() {
     const hoy = new Date();
     const ini = document.getElementById('ct-rep-ini');
     const fin = document.getElementById('ct-rep-fin');
     if (ini) ini.valueAsDate = new Date(hoy.getFullYear(), 0, 1);
-    if (fin) fin.valueAsDate = hoy;
+    if (fin) fin.value = this.hoyLocal();
     const selAnio = document.getElementById('ct-rep-anio');
     if (selAnio) {
       selAnio.innerHTML = '';
@@ -353,6 +356,15 @@ const CONTABILIDAD = {
   // facturas pueden quedar en otra cuenta según el tipo de crédito. Cae en
   // '130505' solo si el backend no pudo determinarla (documento sin
   // movimiento de cartera detectable).
+  abonosDeLineas() {
+    return this.MOVS.map(m => {
+      const ref = /(?:Abono a|Pago) Factura ([A-Za-z]+-[\w-]+)/.exec(m.detalle || '');
+      const cta = String(m.cuenta);
+      const valor = cta.startsWith('13') ? m.credito : (cta.startsWith('22') ? m.debito : 0);
+      return ref && valor > 0 ? { idDoc: ref[1], valor } : null;
+    }).filter(Boolean);
+  },
+
   agregarPago(idDoc, saldo, cuentaCartera = '130505') {
     const abono = parseFloat(prompt(`Saldo: ${UI.moneda(saldo)}\nIngrese valor a abonar:`, saldo));
     if (!abono || abono <= 0) return;
@@ -434,10 +446,10 @@ const CONTABILIDAD = {
       plazo:       document.getElementById('ct-plazo')?.value || 0,
       tercero:     { nit: tercRaw.split(' - ')[0], nombre: tercRaw.split(' - ')[1] || tercRaw },
       concepto:    document.getElementById('ct-concepto')?.value,
-      total:       parseFloat(document.getElementById('ct-t-deb')?.textContent?.replace(/[^0-9]/g, '')) || 0,
+      total:       Math.round(this.MOVS.reduce((s, m) => s + (Number(m.debito) || 0), 0) * 100) / 100,
       movimientos: this.MOVS,
       centroCosto: document.getElementById('ct-cc')?.value || '',
-      abonos:      this.abonosTemp,
+      abonos:      this.abonosDeLineas(),
       refFactura:  document.getElementById('ct-ref-factura')?.value || ''
     };
     try {
@@ -701,15 +713,30 @@ const CONTABILIDAD = {
       const data = await API.call('generarReporte', { tipo, fIni: ini, fFin: fin, filtro });
       thead.innerHTML = ''; tbody.innerHTML = '';
       let head = '';
+      const N = v => '<td class="text-right">' + UI.moneda(v) + '</td>';
+      const fila = html => { const tr = document.createElement('tr'); tr.innerHTML = html; tbody.appendChild(tr); };
+      const suma = (lista, k) => lista.reduce((s, d) => s + (Number(d[k]) || 0), 0);
+      const total = (rotulo, columnas, valores) => fila('<td colspan="' + columnas + '" class="text-right"><b>' + rotulo + '</b></td>' + valores.map(v => '<td class="text-right"><b>' + (v === '' ? '' : UI.moneda(v)) + '</b></td>').join(''));
+      if (!data.length) fila('<td colspan="6" style="text-align:center;">Sin movimientos en el período</td>');
       if (['BALANCE','PYG','GENERAL'].includes(tipo)) {
-        head = '<tr><th>CUENTA</th><th>NOMBRE</th><th class="text-right">DÉBITO</th><th class="text-right">CRÉDITO</th><th class="text-right">SALDO</th></tr>';
-        data.forEach(d => { const tr = document.createElement('tr'); tr.innerHTML = `<td>${d.c1}</td><td>${d.c2}</td><td class="text-right">${UI.moneda(d.c3)}</td><td class="text-right">${UI.moneda(d.c4)}</td><td class="text-right"><b>${UI.moneda(d.c5)}</b></td>`; tbody.appendChild(tr); });
+        head = '<tr><th>CUENTA</th><th>NOMBRE</th><th style="text-align:right;">DÉBITO</th><th style="text-align:right;">CRÉDITO</th><th style="text-align:right;">SALDO</th></tr>';
+        data.forEach(d => fila('<td>' + d.c1 + '</td><td>' + d.c2 + '</td>' + N(d.c3) + N(d.c4) + '<td class="text-right"><b>' + UI.moneda(d.c5) + '</b></td>'));
+        const clase = c => suma(data.filter(d => String(d.c1).charAt(0) === c), 'c5');
+        if (data.length && tipo === 'BALANCE') total('Totales', 2, [suma(data, 'c3'), suma(data, 'c4'), '']);
+        if (data.length && tipo === 'PYG') total('Utilidad del período (ingresos − gastos − costos)', 4, [clase('4') - clase('5') - clase('6') - clase('7')]);
+        if (data.length && tipo === 'GENERAL') { total('Total activo', 4, [clase('1')]); total('Total pasivo + patrimonio', 4, [clase('2') + clase('3')]); }
       } else if (tipo === 'CARTERA') {
-        head = '<tr><th>TERCERO</th><th>DOC</th><th>VENCE</th><th>DÍAS</th><th>RANGO</th><th class="text-right">SALDO</th></tr>';
-        data.forEach(d => { const tr = document.createElement('tr'); const col = d.c4 > 30 ? 'color:red' : ''; tr.innerHTML = `<td>${d.c1}</td><td>${d.c2}</td><td>${d.c3}</td><td style="${col}">${d.c4}</td><td>${d.c5}</td><td class="text-right">${UI.moneda(d.c6)}</td>`; tbody.appendChild(tr); });
+        head = '<tr><th>TERCERO</th><th>DOC</th><th>VENCE</th><th>DÍAS</th><th>RANGO</th><th style="text-align:right;">SALDO</th></tr>';
+        data.forEach(d => fila('<td>' + d.c1 + '</td><td>' + d.c2 + '</td><td>' + d.c3 + '</td><td style="' + (d.c4 > 30 ? 'color:red' : '') + '">' + d.c4 + '</td><td>' + d.c5 + '</td>' + N(d.c6)));
+        if (data.length) total('Total por cobrar', 5, [suma(data, 'c6')]);
+      } else if (tipo === 'AUXILIAR') {
+        head = '<tr><th>FECHA</th><th>DOCUMENTO</th><th>CUENTA</th><th>DETALLE</th><th style="text-align:right;">DÉBITO</th><th style="text-align:right;">CRÉDITO</th></tr>';
+        data.forEach(d => fila('<td style="white-space:nowrap;">' + d.c1 + '</td><td>' + d.c2 + '</td><td>' + d.c3 + '</td><td>' + d.c4 + '</td>' + N(d.c5) + N(d.c6)));
+        if (data.length) total('Totales', 4, [suma(data, 'c5'), suma(data, 'c6')]);
       } else {
-        head = '<tr><th>C1</th><th>C2</th><th>C3</th><th>C4</th><th>C5</th><th>C6</th></tr>';
-        data.forEach(d => { const tr = document.createElement('tr'); tr.innerHTML = `<td>${d.c1||''}</td><td>${d.c2||''}</td><td>${d.c3||''}</td><td>${d.c4||''}</td><td>${d.c5||''}</td><td>${d.c6||''}</td>`; tbody.appendChild(tr); });
+        head = '<tr><th>NIT</th><th>TERCERO</th><th style="text-align:right;">INGRESOS</th><th style="text-align:right;">COMPRAS Y GASTOS</th></tr>';
+        data.forEach(d => fila('<td>' + d.c1 + '</td><td>' + d.c2 + '</td>' + N(d.c3) + N(d.c4)));
+        if (data.length) total('Totales', 2, [suma(data, 'c3'), suma(data, 'c4')]);
       }
       thead.innerHTML = head;
     } catch(e) { UI.toast(e.message, 'err'); }
