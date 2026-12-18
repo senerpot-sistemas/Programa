@@ -3,7 +3,7 @@
  * acciones con motivo/confirmación y bitácora. Habla con las acciones hist* del backend (paginación y filtros se calculan en el servidor).
  */
 const HX = {
-  est: { pagina: 1, tamano: 25, busqueda: '', orden: 'fecha_desc', vista: 'activas', clase: '', cargando: false, listo: null, filas: [], pag: null, resumen: null, avisos: null, papelera: false, ult: 0 },
+  est: { pagina: 1, tamano: 25, busqueda: '', orden: 'fecha_desc', vista: 'activas', clase: '', anio: String(new Date().getFullYear()), cargando: false, listo: null, filas: [], pag: null, resumen: null, avisos: null, papelera: false, ult: 0 },
   VISTAS: [
     ['activas', 'Activas', () => ({ archivadas: 'NO' }), r => r.total - (r.archivadas || 0)],
     ['aviso', 'Con aviso', () => ({ conAviso: true }), r => r.conAviso],
@@ -45,6 +45,7 @@ const HX = {
         <select id="hx-orden" onchange="HX.est.orden=this.value; HX.cargar(true)" aria-label="Orden">
           <option value="fecha_desc">Más recientes primero</option><option value="fecha_asc">Más antiguas primero</option><option value="total_desc">Mayor valor</option><option value="total_asc">Menor valor</option>
           <option value="cliente_asc">Cliente A–Z</option><option value="antiguedad_desc">Más días sin cerrar</option><option value="numero_desc">N.º de oferta ↓</option></select>
+        <select id="hx-anio" onchange="HX.est.anio=this.value; HX.cargar(true)" aria-label="Año" title="Año de la oferta. «Activas» siempre muestra todo lo que sigue abierto."></select>
         <button type="button" class="hx-btn ghost" onclick="HX.limpiar()">Limpiar</button>
       </div>
       <details class="hx-mas" id="hx-mas"><summary>Más filtros <span class="hx-badge azu" id="hx-mas-n" style="display:none"></span></summary>
@@ -60,6 +61,7 @@ const HX = {
       <div id="hx-lista" class="hx-lista"></div>
       <div class="hx-pie" id="hx-pie"></div>`;
     this.$('hx-clase').insertAdjacentHTML('beforeend', this.CLASES.map(c => '<option>' + this.esc(c) + '</option>').join(''));
+    { const ahora = new Date().getFullYear(), ops = ['<option value="">Todos los años</option>']; for (let a = ahora; a >= 2026; a--) ops.push('<option value="' + a + '">' + a + '</option>'); this.$('hx-anio').innerHTML = ops.join(''); this.$('hx-anio').value = this.est.anio; }
     this.$('hx-btn-papelera').style.display = this.priv() ? '' : 'none';
     // al abrir la pestaña: cargar
     const tab = OFERTAS.tab.bind(OFERTAS); OFERTAS.tab = (id) => { tab(id); if (id === 'historial') this.alAbrir(); };
@@ -72,7 +74,8 @@ const HX = {
     const v = this.VISTAS.find(x => x[0] === this.est.vista) || this.VISTAS[0], f = v[2](), x = this.est.extra || {}; if (this.est.clase) f.clase = [this.est.clase];
     if (x.estado) { f.estadoBD = [x.estado]; if (f.archivadas === 'NO') f.archivadas = 'TODAS'; } if (x.envio) f.envio = x.envio;
     if (x.doc === 'SIN') f.pdf = 'NO'; else if (x.doc) f.estadoDoc = [x.doc];
-    if (x.desde) f.desde = x.desde; if (x.hasta) f.hasta = x.hasta; if (x.ant !== '' && x.ant != null && !isNaN(x.ant)) f.antigMin = Number(x.ant);
+    if (x.desde) f.desde = x.desde; if (x.hasta) f.hasta = x.hasta;
+    if (this.est.anio && this.est.vista !== 'activas') { if (!f.desde) f.desde = this.est.anio + '-01-01'; if (!f.hasta) f.hasta = this.est.anio + '-12-31'; }   // «Activas» no se corta por año: lo abierto de años anteriores sigue a la vista if (x.ant !== '' && x.ant != null && !isNaN(x.ant)) f.antigMin = Number(x.ant);
     return f;
   },
   filtroExtra() {
@@ -80,7 +83,7 @@ const HX = {
     const n = Object.values(this.est.extra).filter(v => v !== '').length, b = this.$('hx-mas-n'); b.textContent = n; b.style.display = n ? 'inline-block' : 'none'; this.cargar(true);
   },
   buscar(t) { clearTimeout(this._tb); this._tb = setTimeout(() => { this.est.busqueda = t.trim(); this.cargar(true); }, 450); },
-  limpiar() { Object.assign(this.est, { busqueda: '', orden: 'fecha_desc', vista: 'activas', clase: '', pagina: 1, extra: {} }); ['hx-f-estado', 'hx-f-doc', 'hx-f-envio', 'hx-f-desde', 'hx-f-hasta', 'hx-f-ant'].forEach(i => this.$(i).value = ''); this.$('hx-mas-n').style.display = 'none'; this.$('hx-q').value = ''; this.$('hx-orden').value = 'fecha_desc'; this.$('hx-clase').value = ''; this.cargar(true); },
+  limpiar() { Object.assign(this.est, { busqueda: '', orden: 'fecha_desc', vista: 'activas', clase: '', anio: String(new Date().getFullYear()), pagina: 1, extra: {} }); if (this.$('hx-anio')) this.$('hx-anio').value = this.est.anio; ['hx-f-estado', 'hx-f-doc', 'hx-f-envio', 'hx-f-desde', 'hx-f-hasta', 'hx-f-ant'].forEach(i => this.$(i).value = ''); this.$('hx-mas-n').style.display = 'none'; this.$('hx-q').value = ''; this.$('hx-orden').value = 'fecha_desc'; this.$('hx-clase').value = ''; this.cargar(true); },
   vista(v) { this.est.vista = v; this.cargar(true); },
   pagina(n) { this.est.pagina = n; this.cargar(false); this.$('hx-root').scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   async cargar(reset) {
@@ -121,7 +124,7 @@ const HX = {
       '<button class="hx-btn ghost" ' + (p.siguiente ? '' : 'disabled') + ' onclick="HX.pagina(' + (p.siguiente && p.siguiente.pagina ? p.siguiente.pagina : p.pagina + 1) + ')">Siguiente →</button></span>';
   },
   objHtml(f) { return f.ob ? '<div class="hx-obj" title="' + this.esc(f.ob) + '">' + this.esc(f.ob) + '</div>' : ''; },
-  sitHtml(f) { const s = this.SIT[f.sit] || [f.sit, 'gri']; return '<span class="hx-pill ' + s[1] + '">' + this.esc(s[0]) + '</span>' + (f.ar ? '<span class="hx-pill gri">Archivada</span>' : ''); },
+  sitHtml(f) { const s = this.SIT[f.sit] || [f.sit, 'gri']; return '<span class="hx-pill ' + s[1] + '">' + this.esc(s[0]) + '</span>' + (f.cc === 'REEMPLAZADA' ? '<span class="hx-pill gri">Reemplazada</span>' : '') + (f.ar ? '<span class="hx-pill gri">Archivada</span>' : ''); },
   docHtml(f) { if (!f.dt) return '<span class="hx-mut">Sin PDF</span>'; if (f.dt === 'NODIA') { const e = { VIGENTE: ['Vigente', 'ver'], VENCIDO: ['Vencido', 'amb'], ANULADO: ['Anulado', 'roj'], REEMPLAZADO: ['Reemplazado', 'gri'], MUESTRA: ['Muestra', 'azu'], SIN_VIGENCIA_DEFINIDA: ['Sin vigencia', 'amb'] }[f.de] || [f.de, 'gri']; return 'NODIA v' + (f.dv || 1) + ' <span class="hx-pill ' + e[1] + '">' + this.esc(e[0]) + '</span>'; } return f.de === 'PRINCIPAL' ? 'Doc. principal <span class="hx-mut">(formato anterior)</span>' : f.de === 'VARIOS' ? 'Varios archivos <span class="hx-mut">elegir</span>' : 'Formato anterior'; },
   vivaE(f) { return f.e === 'GENERADA' && !f.ar && !f.ci && f.en === 'E'; },
   proxHtml(f) { if (f.av) return '<span class="hx-aviso-t">' + this.esc(this.AVISO[f.av] || f.av) + '</span>'; if (f.ps && this.vivaE(f)) return this.fecha(f.ps); return '<span class="hx-mut">—</span>'; },
@@ -187,7 +190,7 @@ const HX = {
     const op = this._op = this._op || this.uuid(); btn.disabled = true; btn.textContent = 'Enviando…';
     try {
       const r = await API.call(accion, Object.assign({ operacionId: op }, params));
-      if (r && r.exito) { this._op = null; this.cerrar(); UI.toast(ok + (r.estado === 'YA_APLICADA' ? ' (ya estaba registrado)' : r.estado === 'REANUDADA' ? ' (se completó una operación interrumpida)' : ''), 'ok'); DatosERP.invalidar(); this.cargar(false); this.cargarAvisos(); return r; }
+      if (r && r.exito) { this._op = null; this.cerrar(); UI.toast(ok + (r.estado === 'YA_APLICADA' ? ' (ya estaba registrado)' : r.estado === 'REANUDADA' ? ' (se completó una operación interrumpida)' : ''), 'ok'); DatosERP.invalidar(); API.clearCache('panelEstadoOfertas', {}); this.cargar(false); this.cargarAvisos(); return r; }
       UI.toast((r && r.error) || 'No se pudo completar', 'err'); if (r && r.codigo === 'LOCK_OCUPADO') UI.toast('Puedes reintentar: no se duplicará.', 'warn');
     } catch (e) { UI.toast('Sin respuesta del servidor: ' + e.message + '. Puedes reintentar; no se duplicará.', 'err'); }
     btn.disabled = false; btn.textContent = btn.dataset.t;
@@ -205,7 +208,7 @@ const HX = {
   okSeguimiento(id, btn) { const g = i => this.$(i).value.trim(); if (!g('hx-f-quien') || !g('hx-f-res')) { UI.toast('Indique con quién habló y el resultado', 'warn'); return; } this.enviar(btn, 'histRegistrarSeguimiento', { id, fechaContacto: g('hx-f-fecha'), medio: g('hx-f-medio'), interlocutor: g('hx-f-quien'), resultado: g('hx-f-res'), proximaAccion: g('hx-f-acc'), reprogramarA: g('hx-f-rep') }, 'Seguimiento registrado'); },
   dlgReprogramar(id) { this._op = null; this.modal('Reprogramar seguimiento de ' + id, this.campo('hx-f-fecha', 'Nueva fecha', 'date', 'min="' + this.hoy() + '"') + this.campo('hx-f-mot', 'Motivo (opcional)', 'text') + this.boton('Reprogramar', `HX.okRepro('${this.esc(id)}',this)`)); },
   okRepro(id, btn) { const f = this.$('hx-f-fecha').value; if (!f) { UI.toast('Indique la nueva fecha', 'warn'); return; } this.enviar(btn, 'histReprogramar', { id, fecha: f, motivo: this.$('hx-f-mot').value }, 'Seguimiento reprogramado'); },
-  dlgCerrar(id) { this._op = null; this.modal('Cerrar ' + id, '<p class="hx-nota">Cerrar no es rechazar: la oferta queda sin respuesta o desistida y deja de generar avisos. Puede reabrirse.</p>' + this.selector('hx-f-cierre', 'Motivo del cierre', ['SIN_RESPUESTA', 'DESISTIDA']) + this.campo('hx-f-mot', 'Explicación (obligatoria)', 'textarea') + this.boton('Cerrar oferta', `HX.okCerrar('${this.esc(id)}',this)`)); },
+  dlgCerrar(id) { this._op = null; this.modal('Cerrar ' + id, '<p class="hx-nota">Cerrar no es rechazar: la oferta queda sin respuesta o desistida y deja de generar avisos. Puede reabrirse.<br><b>REEMPLAZADA</b>: hay una versión nueva; esta sale de Cotizado y de la tasa de cierre del Panel y se archiva (escriba abajo el número de la nueva).</p>' + this.selector('hx-f-cierre', 'Motivo del cierre', ['SIN_RESPUESTA', 'DESISTIDA', 'REEMPLAZADA']) + this.campo('hx-f-mot', 'Explicación (obligatoria)', 'textarea') + this.boton('Cerrar oferta', `HX.okCerrar('${this.esc(id)}',this)`)); },
   okCerrar(id, btn) { const m = this.$('hx-f-mot').value.trim(); if (!m) { UI.toast('El motivo es obligatorio', 'warn'); return; } this.enviar(btn, 'histCerrar', { id, cierre: this.$('hx-f-cierre').value, motivo: m }, 'Oferta cerrada'); },
   dlgMotivo(id, accion, titulo, boton) { this._op = null; this._accionMotivo = accion; this.modal(titulo + ' — ' + id, this.campo('hx-f-mot', 'Motivo (obligatorio)', 'textarea') + this.boton(boton, `HX.okMotivo('${this.esc(id)}',this)`)); },
   okMotivo(id, btn) { const m = this.$('hx-f-mot').value.trim(); if (!m) { UI.toast('El motivo es obligatorio', 'warn'); return; } this.enviar(btn, this._accionMotivo, { id, motivo: m }, 'Hecho'); },

@@ -1242,12 +1242,14 @@ const PANEL = {
 
   _calcular(mes) {
     const hist = (this._erp && this._erp.historial) || [];
-    const emitidas = hist.filter(o => ['GENERADA', 'APROBADA', 'RECHAZADA'].includes(o.ESTADO));
+    const est = this._estado || {}, rep = o => !!(est[o.ID_OFERTA] && est[o.ID_OFERTA].rep);   // reemplazada por una versión nueva: no cuenta
+    const emitidas = hist.filter(o => ['GENERADA', 'APROBADA', 'RECHAZADA'].includes(o.ESTADO) && !rep(o));
     return {
       cotizadas:  emitidas.filter(o => this._enPeriodo(o.FECHA, mes)),
       aprobadas:  emitidas.filter(o => o.ESTADO === 'APROBADA' && this._enPeriodo(this._fechaDecision(o), mes)),
       rechazadas: emitidas.filter(o => o.ESTADO === 'RECHAZADA' && this._enPeriodo(this._fechaDecision(o), mes)),
-      borradores: hist.filter(o => o.ESTADO === 'BORRADOR' && this._enPeriodo(o.FECHA, mes))
+      borradores: hist.filter(o => o.ESTADO === 'BORRADOR' && this._enPeriodo(o.FECHA, mes)),
+      reemplazadas: hist.filter(o => o.ESTADO !== 'BORRADOR' && rep(o) && this._enPeriodo(o.FECHA, mes))
     };
   },
 
@@ -1327,7 +1329,7 @@ const PANEL = {
     if (t) t.textContent = 'Ofertas · ' + per;
     const nBor = d.borradores.length;
     caja.innerHTML =
-      this._tarjeta('cotizado', 'Cotizado', UI.moneda(vC), P(d.cotizadas.length, 'oferta', 'ofertas') + (nBor ? ' · no incluye ' + P(nBor, 'borrador', 'borradores') : ''), '#0077B6') +
+      this._tarjeta('cotizado', 'Cotizado', UI.moneda(vC), P(d.cotizadas.length, 'oferta', 'ofertas') + (nBor ? ' · no incluye ' + P(nBor, 'borrador', 'borradores') : '') + (d.reemplazadas.length ? (nBor ? ' y ' : ' · no incluye ') + P(d.reemplazadas.length, 'reemplazada', 'reemplazadas') : ''), '#0077B6') +
       this._tarjeta('aprobado', 'Aprobado', UI.moneda(vA), P(nA, 'oferta, por fecha de aprobación', 'ofertas, por fecha de aprobación') + nota(d.aprobadas), '#4C9F2E') +
       this._tarjeta('rechazado', 'Rechazado', UI.moneda(vR), P(nR, 'oferta, por fecha de rechazo', 'ofertas, por fecha de rechazo') + nota(d.rechazadas), '#D32F2F') +
       this._tarjeta('tasa', 'Tasa de cierre por cantidad', nD ? Math.round(nA / nD * 100) + ' %' : '—', nD ? nA + ' aprobadas de ' + nD + ' decididas' : 'Sin decisiones en el período', '#64748B') +

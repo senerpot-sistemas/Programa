@@ -606,6 +606,13 @@ const OFERTAS = {
     if (!forzar && input.value.trim()) return;
     const tipo = document.getElementById('of-tipo-oferta')?.value || 'OTROS';
     const delTipo = (this.DB.historial || []).filter(h => this.tipoDeOferta(h.ID_OFERTA) === tipo);
+    if (tipo !== 'OTROS') {
+      // Cada año reinicia en 001: solo cuentan las ofertas del año en curso (DIV-27-001 en 2027).
+      const yy = String(new Date().getFullYear()).slice(-2), re = new RegExp('^' + tipo + '-' + yy + '-(\\d+)[A-Z]?$', 'i');
+      const nums = delTipo.map(h => re.exec(String(h.ID_OFERTA || '').trim())).filter(Boolean).map(m => parseInt(m[1], 10));
+      input.value = tipo + '-' + yy + '-' + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, '0');
+      return;
+    }
     if (!delTipo.length) {
       const anio = String(new Date().getFullYear()).slice(-2);
       input.value = `${tipo}-${anio}-001`;
@@ -945,6 +952,20 @@ const OFERTAS = {
   //  GUARDAR BORRADOR
   // ──────────────────────────────────────────
   // Antes de cambiar el valor de una oferta ya aprobada se avisa qué le pasa a su proyecto.
+  // Aviso al generar: otra oferta del mismo cliente, con el mismo valor, en los últimos 30 días (posible duplicada).
+  _confirmarPosibleDuplicada(datos) {
+    try {
+      const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+      const cli = norm(datos.cliente && (datos.cliente.EMPRESA_NOMBRE || datos.cliente.EMPRESA)), total = this.parseTotalOferta(datos.total);
+      if (!cli || !total) return true;
+      const dia = s => { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(s || '')); return m ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : 0; };
+      const limite = Date.now() - 30 * 86400000;
+      const otras = (this.DB.historial || []).filter(h => String(h.ID_OFERTA) !== String(datos.consecutivo) && h.ESTADO !== 'BORRADOR' && norm(h.CLIENTE) === cli && this.parseTotalOferta(h.TOTAL) === total && dia(h.FECHA) >= limite);
+      if (!otras.length) return true;
+      return UI.confirmar('Ya existe ' + (otras.length > 1 ? 'otra oferta' : 'la oferta') + ' ' + otras.map(h => h.ID_OFERTA).join(', ') + ' del mismo cliente por el mismo valor (' + UI.moneda(total) + ') en los últimos 30 días.\n\n¿Es una versión nueva? Si es así, después cierre la anterior como «Reemplazada» en el Historial para que no se cuente dos veces.\n\n¿Generar de todos modos?');
+    } catch (e) { return true; }
+  },
+
   _confirmarCambioAprobada(consec, total) {
     const previa = (this.DB.historial || []).find(h => String(h.ID_OFERTA) === String(consec));
     if (!previa || previa.ESTADO !== 'APROBADA') return true;
@@ -992,6 +1013,7 @@ const OFERTAS = {
     }
     datos.total = document.getElementById('of-total').textContent;
     if (!this._confirmarCambioAprobada(datos.consecutivo, datos.total)) return;
+    if (!this._confirmarPosibleDuplicada(datos)) return;
     this._generandoDocumento = true;
     UI.spin(btn, true);
     try {
