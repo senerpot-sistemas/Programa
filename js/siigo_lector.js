@@ -212,7 +212,10 @@
       const id = textoDe(hijo(st, 'TaxCategory', 'TaxScheme', 'ID')), v = numeroDe(hijo(st, 'TaxAmount'));
       if (id === '01') { iva += v; const p = numeroDe(hijo(st, 'TaxCategory', 'Percent')); if (v > 0 && p > pct) pct = p; } else if (id === '04') inc += v;
     }));
-    f.base = redondear(baseGrav); f.iva = redondear(iva); f.pctIva = pct || (f.iva > 0 ? redondear(f.iva * 100 / f.base) : 0);
+    // Base contable = valor completo antes de IVA (total con impuestos − IVA). En una factura AIU el IVA va solo sobre la utilidad (base gravable)
+    // y TaxExclusiveAmount trae únicamente esa utilidad: los ingresos son el valor completo de las líneas.
+    f.base = redondear(conImp > 0 ? conImp - iva : baseGrav); f.baseGravable = redondear(baseGrav); f.iva = redondear(iva); f.pctIva = pct || (f.iva > 0 ? redondear(f.iva * 100 / (f.baseGravable || f.base)) : 0);
+    if (f.baseGravable > 0 && Math.abs(f.base - f.baseGravable) > 0.5) avisos.push('Factura AIU o con valores sin IVA: los ingresos son ' + fm(f.base) + ' y el IVA (' + fm(f.iva) + ') se calculó solo sobre ' + fm(f.baseGravable) + '.');
     const TIPOS = { '05': 'RETEIVA', '06': 'RETEFUENTE', '07': 'RETEICA' };
     f.retenciones = [];
     hijos(inv, 'WithholdingTaxTotal').forEach(wt => hijos(wt, 'TaxSubtotal').forEach(st => {
@@ -226,7 +229,10 @@
     if (numeroDe(hijo(mon, 'AllowanceTotalAmount')) > 0) avisos.push('La factura trae descuento: la base de cada línea se ajustó proporcionalmente a la base gravable.');
 
     checkear(/^[0-9a-f]{96}$/.test(cufe), cufe ? 'CUFE leído del XML (96 caracteres)' : 'El XML no trae CUFE.');
-    checkear(Math.abs(redondear(f.base + f.iva) - conImp) < 0.01, 'Base + IVA = total con impuestos (' + fm(f.base) + ' + ' + fm(f.iva) + ' = ' + fm(conImp) + ')');
+    // Dos formas válidas, ambas independientes del total que se verifica: factura normal (base gravable + IVA) o AIU (total bruto − descuentos + cargos + IVA).
+    const descXml = numeroDe(hijo(mon, 'AllowanceTotalAmount')), cargoXml = numeroDe(hijo(mon, 'ChargeTotalAmount'));
+    const cuadraNormal = Math.abs(redondear(baseGrav + f.iva) - conImp) < 0.01, cuadraAIU = Math.abs(redondear(bruto - descXml + cargoXml + f.iva) - conImp) < 0.01;
+    checkear(cuadraNormal || cuadraAIU, 'Base + IVA = total con impuestos (' + fm(f.base) + ' + ' + fm(f.iva) + ' = ' + fm(conImp) + ')');
     if (pagableXml && Math.abs(pagableXml - conImp) > 0.01 && Math.abs(pagableXml - f.totalPagar) > 0.01) avisos.push('El «valor a pagar» del XML (' + fm(pagableXml) + ') no coincide con el calculado (' + fm(f.totalPagar) + '): revíselo.');
 
     // Respuesta de validación de la DIAN
