@@ -103,15 +103,25 @@
     f.lineas = [];
     if (iHeader >= 0 && iFin > iHeader) {
       const reNum = /\d[\d.,]*[.,]\d{2}(?!\d)/g;
+      // Una línea de factura = la que trae cantidad y valor (≥ 2 importes). El número de ítem puede ir al inicio de esa
+      // línea o en otra (Siigo lo centra verticalmente cuando la descripción ocupa varios renglones, y el OCR lo deja
+      // en el renglón del medio), así que NO se exige. Solo se quita si coincide con el ítem que toca (1, 2, 3…).
+      const quitarIdx = (txt, n) => { const m = /^(\d{1,3})\s+(.*)$/.exec(txt); return (m && parseInt(m[1], 10) === n ? m[2] : txt).replace(/^[|1Il]\s+(?=[A-ZÁÉÍÓÚ]{3})/, ''); };   // quita el N.º de ítem y la raya vertical que el OCR lee como «1»
+      const limpiaCola = txt => txt.replace(/(?:\s+[^A-Za-zÁÉÍÓÚáéíóúñÑ\s]|\s+[A-Z])+$/, '').trim();   // restos del OCR al final (=, 5, E…)
+      let pendiente = '';          // texto de descripción visto ANTES de la línea con los importes
       L.slice(iHeader + 1, iFin).forEach(l => {
         const nums = l.match(reNum);
-        if (/^\d{1,3}\s/.test(l) && nums && nums.length >= 2) {
-          const sinIdx = l.replace(/^\d{1,3}\s+[—–-]?\s*/, '');
-          f.lineas.push({ n: parseInt(l, 10), descripcion: sinIdx.slice(0, sinIdx.lastIndexOf(nums[nums.length - 2])).trim(), cantidad: dinero(nums[nums.length - 2]), valorImpreso: dinero(nums[nums.length - 1]) });
-        } else if (f.lineas.length && l.length >= 8 && (l.match(/[A-Za-zÁÉÍÓÚáéíóúñÑ]/g) || []).length / l.length > 0.6 && !/^Total/i.test(l)) {
-          const ult = f.lineas[f.lineas.length - 1]; ult.descripcion = (ult.descripcion + ' ' + l).trim();
+        if (nums && nums.length >= 2) {
+          const n = f.lineas.length + 1, sinIdx = quitarIdx(l, n);
+          const desc = (pendiente + ' ' + sinIdx.slice(0, sinIdx.lastIndexOf(nums[nums.length - 2]))).trim();
+          f.lineas.push({ n, descripcion: desc, cantidad: dinero(nums[nums.length - 2]), valorImpreso: dinero(nums[nums.length - 1]) });
+          pendiente = '';
+        } else if (l.length >= 8 && (l.match(/[A-Za-zÁÉÍÓÚáéíóúñÑ]/g) || []).length / l.length > 0.6 && !/^Total/i.test(l)) {
+          if (f.lineas.length) { const ult = f.lineas[f.lineas.length - 1]; ult.descripcion = (ult.descripcion + ' ' + limpiaCola(quitarIdx(l, ult.n))).trim(); }
+          else pendiente = (pendiente + ' ' + l).trim();
         }
       });
+      f.lineas.forEach(x => { x.descripcion = limpiaCola(x.descripcion); });
     }
     const mItems = /Total\s*items:?\s*(\d+)/i.exec(L[iFin] || '');
     if (mItems) checkear(parseInt(mItems[1], 10) === f.lineas.length, 'Líneas leídas (' + f.lineas.length + ') = «Total items» impreso (' + mItems[1] + ')', false);
