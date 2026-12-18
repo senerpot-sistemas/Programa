@@ -155,9 +155,109 @@
       let o = ''; L.slice(iObs, iFinObs > iObs ? iFinObs : iObs + 4).forEach((l, i) => { l = i === 0 ? l.replace(/^Observaciones:?\s*/i, '') : l; o += (o && !/-$/.test(o) ? ' ' : '') + l; });
       f.observaciones = o.trim();
     } else f.observaciones = '';
-    { // Siigo escribe «OFERTA ECONÓMICA -DIV-26-005», «Oferta DIV-26-036» o solo «INSP-26-024 …»
-      const m = /\b((?:DIV|INSP|MTTO)\s?-\s?\d{2}\s?-\s?\d{2,5}B?)\b/i.exec(f.observaciones) || /\bOferta\s+([A-Z]{2,6}-\d{2}-\d{2,5})/i.exec(f.observaciones);
-      f.ofertaRef = m ? m[1].replace(/\s/g, '').toUpperCase() : ''; }
+    f.ofertaRef = buscarOferta(f.observaciones);
+    f.ok = errores.length === 0;
+    return { factura: f, checks, avisos, errores, ok: errores.length === 0 };
+  }
+
+  /** Siigo escribe «OFERTA ECONÓMICA -DIV-26-005», «Oferta DIV-26-036» o solo «INSP-26-024 …» en las observaciones. */
+  function buscarOferta(obs) {
+    const m = /\b((?:DIV|INSP|MTTO)\s?-\s?\d{2}\s?-\s?\d{2,5}B?)\b/i.exec(obs || '') || /\bOferta\s+([A-Z]{2,6}-\d{2}-\d{2,5})/i.exec(obs || '');
+    return m ? m[1].replace(/\s/g, '').toUpperCase() : '';
+  }
+
+  // ───────────────────────── Factura electrónica en XML (sin QR ni OCR) ─────────────────────────
+  // Es el documento oficial que Siigo descarga con «Más → Descargar XML» (AttachedDocument de la DIAN: trae la factura UBL y la
+  // respuesta de validación de la DIAN). Todos los valores vienen exactos: líneas, base por línea, IVA, retenciones, cliente, CUFE.
+  const hijos = (el, local) => el ? Array.from(el.childNodes || []).filter(n => n.nodeType === 1 && n.localName === local) : [];
+  const hijo = (el, ...ruta) => { let a = [el]; ruta.forEach(r => { a = a.flatMap(x => hijos(x, r)); }); return a[0] || null; };
+  const textoDe = n => n ? String(n.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  const numeroDe = n => { const v = parseFloat(textoDe(n)); return isNaN(v) ? 0 : v; };
+  const descendientes = (el, local) => Array.from(el.getElementsByTagName('*')).filter(n => n.localName === local);
+  function leerDocXml(texto) {
+    const DP = raiz.DOMParser; if (!DP) return null;
+    try { const d = new DP().parseFromString(String(texto || '').trim(), 'text/xml'); return !d || !d.documentElement || d.getElementsByTagName('parsererror').length ? null : d.documentElement; }
+    catch (e) { return null; }
+  }
+
+  /** XML de la DIAN (AttachedDocument o Invoice) → { factura, checks, avisos, errores, ok } con la misma forma que parsear(). */
+  function parsearXML(texto) {
+    const avisos = [], errores = [], checks = [];
+    const checkear = (ok, t, esError) => { checks.push({ ok: !!ok, texto: t }); if (!ok) (esError === false ? avisos : errores).push(t); return !!ok; };
+    const fallo = m => ({ factura: null, checks, avisos, errores: [m], ok: false });
+    const rx = leerDocXml(texto);
+    if (!rx) return fallo('No se pudo leer el archivo XML. Descargue de Siigo el XML de la factura (Más → Descargar XML) sin modificarlo.');
+    let inv = rx, respuesta = null;
+    if (rx.localName === 'AttachedDocument') {      // el contenedor trae la factura y la respuesta de la DIAN como texto dentro de «Description»
+      descendientes(rx, 'Description').map(n => String(n.textContent || '').trim()).filter(s => /<\s*(?:\w+:)?(?:Invoice|ApplicationResponse)\b/.test(s)).forEach(s => {
+        const d = leerDocXml(s); if (!d) return; if (d.localName === 'Invoice') inv = d; else if (d.localName === 'ApplicationResponse') respuesta = d;
+      });
+      if (inv === rx) return fallo('El XML no trae la factura electrónica (Invoice).');
+    }
+    if (inv.localName !== 'Invoice') return fallo('El XML no es una factura electrónica de venta («' + inv.localName + '»). Las notas crédito y otros documentos no se importan aquí.');
+
+    const numero = textoDe(hijo(inv, 'ID')).replace(/\s/g, ''), cufe = textoDe(hijo(inv, 'UUID')).toLowerCase(), fecha = textoDe(hijo(inv, 'IssueDate'));
+    const prov = hijo(inv, 'AccountingSupplierParty', 'Party'), cli = hijo(inv, 'AccountingCustomerParty', 'Party');
+    const idProv = hijo(prov, 'PartyLegalEntity', 'CompanyID') || hijo(prov, 'PartyTaxScheme', 'CompanyID');
+    const idCli = hijo(cli, 'PartyLegalEntity', 'CompanyID') || hijo(cli, 'PartyTaxScheme', 'CompanyID');
+    if (!numero || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !idProv || !idCli) return fallo('El XML no trae número, fecha o NIT de la factura.');
+    const f = { numero, fecha, nitEmisor: soloDigitos(textoDe(idProv)), nitCliente: soloDigitos(textoDe(idCli)), cufe, dvCliente: (idCli.getAttribute('schemeID') || '').trim() || null,
+      nombreCliente: textoDe(hijo(cli, 'PartyLegalEntity', 'RegistrationName')) || textoDe(hijo(cli, 'PartyTaxScheme', 'RegistrationName')) || textoDe(hijo(cli, 'PartyName', 'Name')), nombreDeOcr: false };
+
+    // Totales
+    const mon = hijo(inv, 'LegalMonetaryTotal');
+    const bruto = numeroDe(hijo(mon, 'LineExtensionAmount')), baseGrav = numeroDe(hijo(mon, 'TaxExclusiveAmount')) || bruto, conImp = numeroDe(hijo(mon, 'TaxInclusiveAmount')), pagableXml = numeroDe(hijo(mon, 'PayableAmount'));
+    let iva = 0, pct = 0, inc = 0;
+    hijos(inv, 'TaxTotal').forEach(tt => hijos(tt, 'TaxSubtotal').forEach(st => {
+      const id = textoDe(hijo(st, 'TaxCategory', 'TaxScheme', 'ID')), v = numeroDe(hijo(st, 'TaxAmount'));
+      if (id === '01') { iva += v; const p = numeroDe(hijo(st, 'TaxCategory', 'Percent')); if (v > 0 && p > pct) pct = p; } else if (id === '04') inc += v;
+    }));
+    f.base = redondear(baseGrav); f.iva = redondear(iva); f.pctIva = pct || (f.iva > 0 ? redondear(f.iva * 100 / f.base) : 0);
+    const TIPOS = { '05': 'RETEIVA', '06': 'RETEFUENTE', '07': 'RETEICA' };
+    f.retenciones = [];
+    hijos(inv, 'WithholdingTaxTotal').forEach(wt => hijos(wt, 'TaxSubtotal').forEach(st => {
+      const tipo = TIPOS[textoDe(hijo(st, 'TaxCategory', 'TaxScheme', 'ID'))], v = numeroDe(hijo(st, 'TaxAmount'));
+      if (tipo && v > 0) f.retenciones.push({ tipo, pct: numeroDe(hijo(st, 'TaxCategory', 'Percent')) || null, valor: redondear(v) });
+    }));
+    f.totalRetenciones = redondear(f.retenciones.reduce((a, x) => a + x.valor, 0));
+    f.totalPagar = redondear(conImp - f.totalRetenciones);
+    if (inc > 0) errores.push('La factura trae impuesto al consumo (INC): este importador todavía no lo registra.');
+    if (f.retenciones.length) avisos.push('La factura trae retenciones: revise que el total a pagar y el asiento sean los esperados.');
+    if (numeroDe(hijo(mon, 'AllowanceTotalAmount')) > 0) avisos.push('La factura trae descuento: la base de cada línea se ajustó proporcionalmente a la base gravable.');
+
+    checkear(/^[0-9a-f]{96}$/.test(cufe), cufe ? 'CUFE leído del XML (96 caracteres)' : 'El XML no trae CUFE.');
+    checkear(Math.abs(redondear(f.base + f.iva) - conImp) < 0.01, 'Base + IVA = total con impuestos (' + fm(f.base) + ' + ' + fm(f.iva) + ' = ' + fm(conImp) + ')');
+    if (pagableXml && Math.abs(pagableXml - conImp) > 0.01 && Math.abs(pagableXml - f.totalPagar) > 0.01) avisos.push('El «valor a pagar» del XML (' + fm(pagableXml) + ') no coincide con el calculado (' + fm(f.totalPagar) + '): revíselo.');
+
+    // Respuesta de validación de la DIAN
+    if (respuesta) {
+      const cod = textoDe(hijo(respuesta, 'DocumentResponse', 'Response', 'ResponseCode')), ref = textoDe(hijo(respuesta, 'DocumentResponse', 'DocumentReference', 'UUID')).toLowerCase();
+      checkear(cod === '02' && (!ref || ref === cufe), cod === '02' ? 'La DIAN validó el documento (respuesta 02, mismo CUFE)' : 'La respuesta de la DIAN no es de documento validado (código «' + cod + '») o no corresponde a este CUFE.');
+    } else avisos.push('El XML no trae la respuesta de validación de la DIAN: use el archivo «AttachedDocument» que descarga Siigo.');
+
+    // Líneas (con su base exacta)
+    f.lineas = hijos(inv, 'InvoiceLine').map((l, i) => ({
+      n: parseInt(textoDe(hijo(l, 'ID')), 10) || i + 1,
+      descripcion: textoDe(hijo(l, 'Item', 'Description')) || textoDe(hijo(l, 'Note')),
+      cantidad: numeroDe(hijo(l, 'InvoicedQuantity')) || 1, valorImpreso: numeroDe(hijo(l, 'LineExtensionAmount')), base: numeroDe(hijo(l, 'LineExtensionAmount'))
+    }));
+    if (!f.lineas.length) errores.push('El XML no trae líneas de factura.');
+    const lc = numeroDe(hijo(inv, 'LineCountNumeric')); if (lc) checkear(lc === f.lineas.length, 'Líneas leídas (' + f.lineas.length + ') = total de líneas del XML (' + lc + ')', false);
+    const sumaL = redondear(f.lineas.reduce((a, x) => a + x.base, 0));
+    if (f.lineas.length && Math.abs(sumaL - f.base) > 0.009) {      // p. ej. con descuento: se reparte para que las bases sumen la base gravable
+      let acum = 0; f.lineas.forEach((x, i) => { x.base = i === f.lineas.length - 1 ? redondear(f.base - acum) : redondear(x.base * f.base / (sumaL || 1)); acum = redondear(acum + x.base); });
+    }
+    if (f.lineas.some(x => x.base <= 0)) errores.push('Alguna línea quedó con base cero o negativa: revise la factura.');
+
+    // Pago, vencimiento y observaciones
+    const medio = hijo(inv, 'PaymentMeans'), venc = textoDe(hijo(medio, 'PaymentDueDate')) || textoDe(hijo(inv, 'DueDate'));
+    f.fechaVence = venc >= fecha && /^\d{4}-\d{2}-\d{2}$/.test(venc) ? venc : '';
+    f.plazoDias = f.fechaVence ? Math.round((Date.parse(f.fechaVence) - Date.parse(fecha)) / 86400000) : 0;
+    const forma = textoDe(hijo(medio, 'ID')), formaTxt = textoDe(hijo(medio, 'PaymentID'));
+    f.formaPago = forma === '2' || /Cr[eé]dito/i.test(formaTxt) ? 'CREDITO' : forma === '1' || /Contado/i.test(formaTxt) ? 'CONTADO' : '';
+    if (f.formaPago === 'CONTADO') avisos.push('Factura de CONTADO: el cobro NO se registra solo. Quedará pendiente en cartera hasta que se registre el Recibo de Caja.');
+    f.observaciones = hijos(inv, 'Note').map(textoDe).filter(Boolean).join(' ');
+    f.ofertaRef = buscarOferta(f.observaciones);
     f.ok = errores.length === 0;
     return { factura: f, checks, avisos, errores, ok: errores.length === 0 };
   }
@@ -227,7 +327,13 @@
     return { texto: lineas, qr, qrTexto: rq.texto, via, hash, nombreArchivo: archivo.name, tamano: archivo.size };
   }
 
-  const API_PUBLICA = { dinero, parsearQR, parsear, leerArchivo, redondear };
+  /** Lee un archivo XML de factura (sin QR ni OCR). Devuelve { an, via:'xml', hash, ... }; an = resultado de parsearXML. */
+  async function leerXML(archivo) {
+    const buf = await archivo.arrayBuffer();
+    return { an: parsearXML(new TextDecoder('utf-8').decode(buf)), via: 'xml', hash: await huellaSHA256(buf), nombreArchivo: archivo.name, tamano: archivo.size };
+  }
+
+  const API_PUBLICA = { dinero, parsearQR, parsear, parsearXML, leerArchivo, leerXML, redondear };
   raiz.SIIGO_LECTOR = API_PUBLICA;
   if (typeof module !== 'undefined' && module.exports) module.exports = API_PUBLICA;
 })(typeof window !== 'undefined' ? window : globalThis);

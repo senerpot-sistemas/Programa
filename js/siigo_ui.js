@@ -14,12 +14,12 @@ const SIIGO_UI = {
     if (this._montado) return; const raiz = this.$('siigo-root'); if (!raiz) return;
     raiz.innerHTML = `
       <div style="background:#EFF6FF;border:1px solid #BFDBFE;color:#1E3A5F;padding:10px 14px;border-radius:8px;font-size:12.5px;margin-bottom:14px;">
-        📥 <b>Importar una factura de venta de Siigo.</b> Suba el PDF de la factura electrónica: el sistema lee el código QR de la DIAN, cruza los valores
-        (base, IVA, retenciones y total) y arma el asiento como si se hubiera facturado aquí. <b>Usted revisa y confirma antes de que se guarde nada.</b>
+        📥 <b>Importar una factura de venta de Siigo.</b> Lo más exacto es subir el <b>XML</b> que descarga Siigo (<i>Más → Descargar XML</i>): trae cada línea, el IVA y la validación de la DIAN, sin adivinar nada.
+        También sirve el PDF: el sistema lee el código QR de la DIAN y cruza los valores. En ambos casos arma el asiento como si se hubiera facturado aquí. <b>Usted revisa y confirma antes de que se guarde nada.</b>
         Esto no emite ni modifica nada ante la DIAN: la factura legal sigue siendo la de Siigo. Si se equivoca, el documento se corrige anulándolo (Consultas).
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
-        <input type="file" id="siigo-archivo" accept="application/pdf,image/png,image/jpeg" style="max-width:340px;">
+        <input type="file" id="siigo-archivo" accept=".xml,text/xml,application/xml,application/pdf,image/png,image/jpeg" style="max-width:340px;">
         <button class="btn-primary-sm" id="siigo-btn-leer" onclick="SIIGO_UI.leer()">🔍 Leer factura</button>
         <span id="siigo-estado" style="font-size:12.5px;color:#64748B;"></span>
       </div>
@@ -31,14 +31,15 @@ const SIIGO_UI = {
 
   async leer() {
     const inp = this.$('siigo-archivo'), f = inp && inp.files && inp.files[0];
-    if (!f) { UI.toast('Elija primero el PDF de la factura', 'warn'); return; }
+    if (!f) { UI.toast('Elija primero el XML o el PDF de la factura', 'warn'); return; }
     if (f.size > 6 * 1024 * 1024) { UI.toast('El archivo supera 6 MB', 'warn'); return; }
     const btn = this.$('siigo-btn-leer'); UI.spin(btn, true);
     this.$('siigo-resultado').innerHTML = ''; this._res = null; this._lectura = null; this._cuentas = {}; this._pk = ''; this._pd = null; this._pry = '';
     try {
       this._archivo = f;
-      const lec = await SIIGO_LECTOR.leerArchivo(f, m => this.estado(m));
-      const an = SIIGO_LECTOR.parsear(lec.texto, lec.qr);
+      const esXml = /\.xml$/i.test(f.name) || /xml/i.test(f.type || '');
+      const lec = esXml ? await SIIGO_LECTOR.leerXML(f) : await SIIGO_LECTOR.leerArchivo(f, m => this.estado(m));
+      const an = esXml ? lec.an : SIIGO_LECTOR.parsear(lec.texto, lec.qr);
       this._lectura = { lec, an };
       if (an.factura && lec.via === 'ocr') an.avisos.push('El texto se leyó por OCR (el PDF es una imagen): confirme el nombre del cliente. Los valores sí están verificados contra el QR.');
       this.estado('');
@@ -206,7 +207,7 @@ const SIIGO_UI = {
         const py = r.proyecto, lig = py ? '<br>Ligada a <b>' + this.esc(py.id) + '</b>: ' + (py.completo ? 'el proyecto quedó <b>' + this.esc(py.estado) + '</b>.' : 'facturado <b>' + this.m(py.facturado) + '</b> de ' + this.m(py.valor) + '.') : r.avisoProyecto ? '<br><b style="color:#B45309;">No se ligó al proyecto: ' + this.esc(r.avisoProyecto) + '</b>' : '';
         UI.toast('✅ ' + r.mensaje + (r.tercerosCreado ? ' (cliente creado en Terceros)' : ''), 'ok');
         this.$('siigo-resultado').innerHTML = `<div style="background:#ECFDF5;border:1px solid #A7F3D0;color:#064E3B;padding:14px;border-radius:8px;font-size:13.5px;">✅ <b>${this.esc(r.consecutivo)}</b> importada. Quedó en cartera por <b>${this.m(r.saldoCartera)}</b>.
-          ${r.url ? `<br><a href="${this.esc(r.url)}" target="_blank" rel="noopener">📄 Ver el PDF original guardado</a>` : ''}${lig}<br>Puede verla en <b>Consultas</b> buscando <b>${this.esc(r.consecutivo)}</b>, y registrar su cobro con un Recibo de Caja.</div>`;
+          ${r.url ? `<br><a href="${this.esc(r.url)}" target="_blank" rel="noopener">📄 Ver el archivo original guardado</a>` : ''}${lig}<br>Puede verla en <b>Consultas</b> buscando <b>${this.esc(r.consecutivo)}</b>, y registrar su cobro con un Recibo de Caja.</div>`;
         const i = this.$('siigo-archivo'); if (i) i.value = ''; this._lectura = null; this._res = null; this._cuentas = {};
         API.call('obtenerDatosERP').then(x => { CONTABILIDAD.DB = x; CONTABILIDAD.renderUI(); }).catch(() => {});
       } else { UI.toast('No se importó: ' + ((r && r.error) || 'error desconocido'), 'err'); this.estado((r && r.error) || '', true); }
