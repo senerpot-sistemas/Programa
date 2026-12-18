@@ -130,6 +130,22 @@ const CONTABILIDAD = {
     if (['RC','NCR'].includes(td)) this.actualizarListaRef();
   },
 
+  // Centro de costo: lista de proyectos. Si se escoge uno, el gasto queda ligado a él y aparece como «legalizado» en la ficha del proyecto.
+  async cargarProyectosCC() {
+    if (this._pryCC || this._cargandoPryCC) return;
+    this._cargandoPryCC = true;
+    try {
+      const r = await API.call('proyectosParaFactura', { nombre: '' });
+      const dl = document.getElementById('ct-dl-cc');
+      const E = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+      if (r && r.exito && dl) {
+        dl.innerHTML = (r.proyectos || []).map(p => '<option value="' + E(p.id) + '" label="' + E(p.cliente + (p.objeto ? ' — ' + String(p.objeto).slice(0, 60) : '')) + '"></option>').join('');
+        this._pryCC = true;
+      }
+    } catch (e) { /* sigue siendo un campo de texto libre */ }
+    finally { this._cargandoPryCC = false; }
+  },
+
   autoCompletarConcepto() {
     const tercRaw = document.getElementById('ct-tercero')?.value || '';
     const nombre  = tercRaw.split(' - ')[1] || tercRaw;

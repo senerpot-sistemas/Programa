@@ -316,6 +316,7 @@ const PROYECTOS = {
       </div>
       ${this.bloqueComprasProyecto(id)}
       ${this.bloqueGastosCampo()}
+      ${this.bloqueLegalizacion()}
       <div style="border-top:1px solid var(--border);padding-top:14px;">
         <div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;margin-bottom:8px;">Bitácora — avances, materiales, novedades</div>
         <div id="pry-comentarios-lista" style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:10px;">Cargando…</div>
@@ -332,6 +333,8 @@ const PROYECTOS = {
     this._gastoCampo = null;   // limpio al abrir — no arrastrar el total de campo de otro proyecto
     this.cargarPresupuesto(id);
     this.cargarGastosCampo(id);
+    this._legal = null;   // idem: lo legalizado en contabilidad es de cada proyecto
+    this.cargarLegalizacion(id);
     // El botón de eliminar solo se muestra a ADMINISTRADOR — esto es solo
     // para que la interfaz tenga sentido, la restricción real ya la aplica
     // el servidor (ver eliminarProyecto en PERMISOS, Auth.gs).
@@ -567,6 +570,39 @@ const PROYECTOS = {
     this.renderPresupuesto(id);   // el resumen «Presupuestado | Compras | Gastos de campo | Real | Diferencia» los incluye
   },
 
+  // Legalización — cuánto del gasto real ya está registrado en Contabilidad con este proyecto como Centro de costo (solo lectura).
+  ROLES_LEGAL: ['ADMINISTRADOR', 'GERENTE_ADMINISTRATIVO', 'ADMINISTRATIVO'],
+  _puedeVerLegal() { return typeof AUTH === 'undefined' || this.ROLES_LEGAL.includes(AUTH.rol); },
+
+  bloqueLegalizacion() {
+    if (!this._puedeVerLegal()) return '';
+    return `<div style="border-top:1px solid var(--border);padding-top:14px;margin-bottom:14px;">
+      <div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;margin-bottom:8px;">Legalización en contabilidad</div>
+      <div id="pry-legal" style="font-size:12.5px;">Cargando…</div>
+    </div>`;
+  },
+
+  async cargarLegalizacion(id) {
+    const el = document.getElementById('pry-legal');
+    if (!el) return;
+    const E = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    try {
+      const r = await API.call('legalizacionProyecto', { idProyecto: id });
+      if (document.getElementById('pry-detalle-id')?.value !== id) return;   // ya se abrió otro proyecto
+      if (!r || !r.exito) throw new Error('sin datos');
+      this._legal = { total: Number(r.legalizado) || 0 };
+      const filas = (r.documentos || []).map(d => '<tr><td style="padding:2px 10px 2px 0;white-space:nowrap;">' + E(d.id) + '</td><td style="padding:2px 10px 2px 0;">' + E(d.tercero) + '</td><td style="padding:2px 10px 2px 0;white-space:nowrap;color:#888;">' + E(d.fecha) + '</td><td style="text-align:right;white-space:nowrap;">' + UI.moneda(d.valor) + '</td></tr>').join('');
+      el.innerHTML = '<div style="font-weight:700;">Legalizado: ' + UI.moneda(this._legal.total) + '</div>' +
+        (filas ? '<table style="width:100%;border-collapse:collapse;margin-top:6px;"><tbody>' + filas + '</tbody></table>' + (r.hayMas ? '<div style="color:#888;">Se muestran los 60 más recientes.</div>' : '')
+               : '<div style="color:#888;margin-top:2px;">Todavía no hay gastos de este proyecto en Contabilidad. Al registrar una factura de compra o un egreso, escoja <b>' + E(id) + '</b> en «Centro de costo».</div>') +
+        '<div style="color:#888;font-size:11.5px;margin-top:4px;">Cuenta lo registrado en Contabilidad con ese Centro de costo, en cuentas de gasto y costo, sin documentos anulados.</div>';
+    } catch (e) {
+      this._legal = null;
+      el.innerHTML = '<div style="color:#D32F2F;">No se pudo leer la legalización.</div>';
+    }
+    this.renderPresupuesto(id);
+  },
+
   totalComprasProyecto(id) {
     return (this.DB.almacen || [])
       .filter(c => c.ID_PROYECTO === id)
@@ -681,6 +717,7 @@ const PROYECTOS = {
         ${veCampo ? fila('Gastos de campo', this._gastoCampo ? UI.moneda(totalCampo) : '…') : ''}
         ${fila('Real total', `<b>${UI.moneda(totalReal)}</b>`, ' style="border-top:1px solid var(--border);"')}
         ${fila(diferencia >= 0 ? 'Disponible' : 'Excedido', `<b>${UI.moneda(Math.abs(diferencia))}</b>`, ` style="color:${colorDif};font-weight:700;"`)}
+        ${this._puedeVerLegal() && this._legal ? fila('Legalizado en contabilidad', UI.moneda(this._legal.total), ' style="border-top:1px solid var(--border);"') + (totalReal < 0.5 ? '' : totalReal - this._legal.total > 0.5 ? fila('Por legalizar', `<b>${UI.moneda(totalReal - this._legal.total)}</b>`, ' style="color:#B45309;font-weight:700;"') : fila('Todo legalizado', '✓', ' style="color:#4C9F2E;font-weight:700;"')) : ''}
       </tbody></table>`;
   },
 

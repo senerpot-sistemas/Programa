@@ -1324,7 +1324,7 @@
           </div>
           <div class="field-grid-auto" style="display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:12px;">
             <div class="field-group"><label>Concepto</label><input type="text" id="ct-concepto" placeholder="Descripción automática o manual..."></div>
-            <div class="field-group"><label>Centro de Costo</label><input type="text" id="ct-cc" placeholder="Proyecto / Obra"></div>
+            <div class="field-group"><label>Centro de Costo</label><input type="text" id="ct-cc" list="ct-dl-cc" autocomplete="off" placeholder="Escoja el proyecto o escriba la obra" onfocus="CONTABILIDAD.cargarProyectosCC()"><datalist id="ct-dl-cc"></datalist></div>
           </div>
           <div id="ct-ref-div" style="display:none;background:#E3F2FD;padding:10px;border-radius:6px;margin-bottom:12px;border:1px solid #90CAF9;">
             <div class="field-group"><label style="color:#1565C0;">Referenciar Factura</label>
@@ -1754,7 +1754,7 @@
 <!-- Chart.js para el dashboard -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
-<script src="js/api.js?v=20261212g"></script>
+<script src="js/api.js?v=20261218a"></script>
 <script src="js/auth.js?v=20261212e"></script>
 <script src="js/ofertas.js?v=20261212c"></script>
 <script src="js/ofertas_nodia.js?v=20261130a"></script>
@@ -1763,10 +1763,10 @@
 <script src="js/pvsyst.js?v=s4"></script>
 <script src="js/oferta_solar.js?v=s7"></script>
 <script src="js/historial_ui.js?v=h6"></script>
-<script src="js/contabilidad.js?v=20261212h"></script>
+<script src="js/contabilidad.js?v=20261218a"></script>
 <script src="js/siigo_lector.js?v=g4"></script>
 <script src="js/siigo_ui.js?v=g3"></script>
-<script src="js/modulos.js?v=20261212g"></script>
+<script src="js/modulos.js?v=20261218a"></script>
 
 <style>
   /* KPI cards */
