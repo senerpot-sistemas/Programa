@@ -59,6 +59,7 @@ const OFERTAS = {
   },
 
   render() {
+    this.formatoMoneda(document.getElementById('of-descuento'));
     this.renderSelectClientes();
     this.renderTablaClientes();
     this.renderTablaServicios();
@@ -643,6 +644,45 @@ const OFERTAS = {
     set('of-cli-email', c.EMAIL);
   },
 
+  async guardarDatosEnCliente(btn) {
+    const raw = document.getElementById('of-cli-select').value;
+    if (!raw) { UI.toast('Primero seleccione el cliente', 'warn'); return; }
+    const c = JSON.parse(raw), v = id => document.getElementById(id).value.trim();
+    if (!c._rowIndex) { UI.toast('No se encontró la ficha del cliente', 'err'); return; }
+    if (btn) UI.spin(btn, true);
+    try {
+      const res = await API.call('editarCliente', { _rowIndex: c._rowIndex, id: c.ID_CLIENTE, empresa: c.EMPRESA_NOMBRE || c.EMPRESA, nit: c.NIT, direccion: v('of-cli-dir'), ciudad: c.CIUDAD || '', atencion: v('of-cli-attn'), telefono: v('of-cli-tel'), email: v('of-cli-email') });
+      Store.upsert(this.DB.clientes, res.data);
+      const opt = document.getElementById('of-cli-select').selectedOptions[0]; if (opt && res.data) opt.value = JSON.stringify(Object.assign({}, c, res.data));
+      this.renderTablaClientes(); UI.toast('Datos guardados en la ficha del cliente', 'ok');
+    } catch (e) { UI.toast(e.message, 'err'); } finally { if (btn) UI.spin(btn, false); }
+  },
+
+  // Campo de pesos con separador de miles. .value sigue devolviendo el número limpio (p. ej. 1500000 o 1500.5),
+  // así que el resto del código no cambia; solo lo que se ve lleva puntos.
+  formatoMoneda(el) {
+    if (!el || el._mon) return; el._mon = true;
+    const nat = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    el.type = 'text'; el.inputMode = 'decimal'; el.removeAttribute('min'); el.removeAttribute('step');
+    const fmt = r => { if (r === '' || r == null) return ''; const neg = r[0] === '-'; const p = String(r).replace('-', '').split('.'); const e = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return (neg ? '-' : '') + e + (p.length > 1 ? ',' + p[1] : ''); };
+    let raw = String(nat.get.call(el) || '').replace(',', '.');
+    const mostrar = () => nat.set.call(el, fmt(raw));
+    Object.defineProperty(el, 'value', { configurable: true,
+      get: () => raw,
+      set: v => { raw = (typeof v === 'number' && isFinite(v)) ? String(Math.round(v * 100) / 100) : String(v == null ? '' : v).replace(',', '.'); mostrar(); } });
+    el.addEventListener('input', ev => {
+      let t = nat.get.call(el); const pos = el.selectionStart == null ? t.length : el.selectionStart;
+      const util = t.slice(0, pos).replace(/[^\d,]/g, '').length;
+      if (ev.inputType === 'insertFromPaste' && /^\s*\d+\.\d{1,2}\s*$/.test(t)) t = t.replace('.', ',');
+      const s = t.replace(/[^\d,]/g, ''), i = s.indexOf(',');
+      let ent = (i < 0 ? s : s.slice(0, i)).replace(/^0+(?=\d)/, ''), dec = i < 0 ? null : s.slice(i + 1).replace(/,/g, '').slice(0, 2);
+      raw = ent + (dec === null ? '' : '.' + dec); mostrar();
+      const d = nat.get.call(el); let n = 0, k = 0; while (k < d.length && n < util) { if (/[\d,]/.test(d[k])) n++; k++; }
+      try { el.setSelectionRange(k, k); } catch (e) {}
+    });
+    mostrar();
+  },
+
   limpiarCliente() {
     ['of-cli-select','of-cli-dir','of-cli-attn','of-cli-tel','of-cli-email'].forEach(id => {
       const el = document.getElementById(id);
@@ -699,7 +739,7 @@ const OFERTAS = {
       <td><input type="text"   class="inp-desc"  value="${desc}" placeholder="Descripción..."></td>
       <td><input type="text"   class="inp-un"    value="UN" style="text-align:center;"></td>
       <td><input type="number" class="inp-cant"  value="${cant}" onchange="OFERTAS.calcFila(this)"></td>
-      <td><input type="number" class="inp-val"   value="${unit}" onchange="OFERTAS.calcFila(this)"></td>
+      <td><input type="text" inputmode="decimal" class="inp-val"   value="${unit}" onchange="OFERTAS.calcFila(this)"></td>
       ${typeof OFERTAS_NODIA !== 'undefined' ? OFERTAS_NODIA.celdaIva(datos?.iva || '19') : ''}
       <td><input type="text"   class="inp-total" value="${tot}"  readonly style="background:#f5f5f5;"></td>
       <td style="text-align:center;white-space:nowrap;">
@@ -709,6 +749,7 @@ const OFERTAS = {
         <button class="btn-icon btn-icon-del" onclick="OFERTAS.borrarFila(this)">✕</button>
       </td>`;
     tbody.appendChild(tr);
+    this.formatoMoneda(tr.querySelector('.inp-val')); this.formatoMoneda(tr.querySelector('.inp-total'));
     this.calcularTotales();
     this.renumerarItems();
   },
@@ -896,6 +937,9 @@ const OFERTAS = {
     const cliRaw = document.getElementById('of-cli-select').value;
     if (!cliRaw) return null;
     const cliente = JSON.parse(cliRaw);
+    const leer = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+    cliente.DIRECCION = leer('of-cli-dir'); cliente.TELEFONO = leer('of-cli-tel'); cliente.EMAIL = leer('of-cli-email');
+    cliente.ATENCION_A = leer('of-cli-attn'); if ('ATENCION' in cliente) cliente.ATENCION = cliente.ATENCION_A;
     const activosLista = [];
     document.querySelectorAll('#of-tbody-activos tr').forEach(tr => {
       const marca = tr.querySelector('.act-marca').value;
@@ -1070,7 +1114,9 @@ const OFERTAS = {
       try {
         const c = JSON.parse(sel.options[i].value);
         if ((c.EMPRESA_NOMBRE || c.EMPRESA) === (data.cliente.EMPRESA_NOMBRE || data.cliente.EMPRESA)) {
-          sel.selectedIndex = i; this.cargarCliente(); break;
+          sel.selectedIndex = i; this.cargarCliente();
+          { const s2 = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; }; s2('of-cli-dir', data.cliente.DIRECCION); s2('of-cli-attn', data.cliente.ATENCION_A || data.cliente.ATENCION); s2('of-cli-tel', data.cliente.TELEFONO); s2('of-cli-email', data.cliente.EMAIL); }
+          break;
         }
       } catch(e) {}
     }

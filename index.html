@@ -820,10 +820,11 @@
                       <button type="button" onclick="OFERTAS.limpiarCliente(); WIZ.alCambiar()">Limpiar</button>
                     </div>
                   </div>
-                  <div class="field-group"><label>Dirección</label><input type="text" id="of-cli-dir" readonly></div>
-                  <div class="field-group"><label>Atención a</label><input type="text" id="of-cli-attn" readonly></div>
-                  <div class="field-group"><label>Teléfono</label><input type="text" id="of-cli-tel" readonly></div>
-                  <div class="field-group span-full"><label>Correo electrónico</label><input type="text" id="of-cli-email" readonly></div>
+                  <div class="field-group"><label>Dirección</label><input type="text" id="of-cli-dir" placeholder="Escriba la dirección si el cliente no la tiene"></div>
+                  <div class="field-group"><label>Atención a</label><input type="text" id="of-cli-attn"></div>
+                  <div class="field-group"><label>Teléfono</label><input type="text" id="of-cli-tel"></div>
+                  <div class="field-group span-full"><label>Correo electrónico</label><input type="text" id="of-cli-email"></div>
+                  <div class="field-group span-full" style="font-size:12px;color:#666">Puede escribir o corregir estos datos: valen para esta oferta. <button type="button" class="wz-mini" onclick="OFERTAS.guardarDatosEnCliente(this)">Guardar también en la ficha del cliente</button></div>
                 </div>
               </div>
 
@@ -1756,7 +1757,7 @@
 
 <script src="js/api.js?v=20261218a"></script>
 <script src="js/auth.js?v=20261212e"></script>
-<script src="js/ofertas.js?v=20261218a"></script>
+<script src="js/ofertas.js?v=20261218c"></script>
 <script src="js/ofertas_nodia.js?v=20261130a"></script>
 <script src="js/oferta_wizard.js?v=w4"></script>
 <script src="js/oferta_wizard_mejoras.js?v=20261130a"></script>
