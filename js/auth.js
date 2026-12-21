@@ -292,6 +292,7 @@ const USUARIOS = {
       this.DB = await API.call('listarUsuarios');
       this.render();
       if (typeof NOTIF !== 'undefined') NOTIF.init();
+      if (typeof BITACORA_UI !== 'undefined') BITACORA_UI.init();
     } catch (e) { UI.toast('Error cargando usuarios: ' + e.message, 'err'); return false; }
   },
 

@@ -177,6 +177,7 @@ const HX = {
     if (priv && f.ci) h += b('Reabrir la oferta…', `HX.dlgMotivo('${q}','histReabrir','Reabrir la oferta','Reabrir')`);
     if (priv) h += f.ar ? b('Desarchivar…', `HX.dlgMotivo('${q}','histDesarchivar','Desarchivar la oferta','Desarchivar')`) : b('Archivar…', `HX.dlgMotivo('${q}','histArchivar','Archivar la oferta (no toca el documento ni su validación)','Archivar')`);
     if (priv) h += b('Confirmar clase de servicio…', `HX.dlgClase('${q}')`);
+    if (typeof CORRECCION !== 'undefined' && CORRECCION.puede() && f.e !== 'BORRADOR') h += b('Corregir valor…', `HX.cerrar(); CORRECCION.abrir('${q}', ${Number(f.t) || 0})`);
     h += b('Ver detalle y bitácora', `HX.detalle('${q}')`);
     if (f.dt || url) h += b('Cargar en el generador', `HX.cerrar(); OFERTAS.gestionarOferta('${q}','CARGAR')`) + b('Clonar como oferta nueva', `HX.cerrar(); OFERTAS.gestionarOferta('${q}','CLONAR')`);
     if (priv) h += b('Eliminar definitivamente…', `HX.dlgEliminar('${q}')`, 'del');
