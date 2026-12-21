@@ -1,20 +1,42 @@
-// Bloque «Nómina» del Panel.
+// Nómina: el Panel solo muestra cifras y documentos; los empleados se administran en Contabilidad > Nómina.
 const NOMINA = {
   datos: null,
 
   async cargar() {
-    const caja = document.getElementById('panel-nomina'); if (!caja) return;
+    const panel = document.getElementById('panel-nomina'), conta = document.getElementById('nomina-caja');
     const ve = typeof PANEL !== 'undefined' && PANEL._veContabilidad();
-    caja.hidden = !ve;
+    if (panel) panel.hidden = !ve;
     if (!ve) return;
     try {
       const r = await API.call('nominaResumen', {});
       if (!r || !r.exito) throw new Error((r && r.error) || 'sin respuesta');
       this.datos = r;
+      this.pintarPanel();
       this.pintar();
     } catch (e) {
-      document.getElementById('panel-nomina-caja').innerHTML = '<p class="panel-nota">No se pudo leer la nómina. Toque «Actualizar».</p>';
+      const aviso = '<p class="panel-nota">No se pudo leer la nómina. Toque «Actualizar».</p>';
+      const g = document.getElementById('panel-g-nomina'); if (g) g.innerHTML = aviso;
+      if (conta) conta.innerHTML = aviso;
     }
+  },
+
+  pintarPanel() {
+    const d = this.datos, caja = document.getElementById('panel-g-nomina');
+    if (!d || !caja || !PANEL._listas) return;
+    const per = PANEL._nombrePeriodo(), P = PANEL._plural;
+    const t = document.getElementById('panel-t-nomina'); if (t) t.textContent = 'Nómina · ' + per;
+    const pagos = (d.pagos || []).filter(p => PANEL._enPeriodo(this._dia(p.fecha))).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const pagado = pagos.reduce((s, p) => s + p.valor, 0);
+    PANEL._listas.nomPagada = { titulo: 'Nómina pagada · ' + per, explica: 'Toque el número del documento para ver su PDF.',
+      columnas: ['Documento', 'Tercero', 'Fecha', 'Valor'],
+      filas: pagos.map(p => [{ texto: p.id, url: p.url }, p.tercero, this._dia(p.fecha), UI.moneda(p.valor)]), total: UI.moneda(pagado) };
+    const debe = d.meses.filter(m => m.pendiente);
+    PANEL._listas.nomPorPagar = { titulo: 'Nómina por pagar', explica: 'Meses sin pago completo mientras no haya retiro.' + (debe.some(m => m.estimado) ? ' * Estimado: ese mes aún no está registrado completo.' : ''),
+      columnas: ['Mes', 'Nómina', 'Pagado', 'Por pagar'],
+      filas: [...debe].reverse().map(m => [this._mes(m.mes) + (m.estimado ? ' *' : ''), UI.moneda(m.esperado), UI.moneda(m.pagado), UI.moneda(m.pendiente)]), total: UI.moneda(d.totalPendiente) };
+    caja.innerHTML =
+      PANEL._tarjeta('nomPagada', 'Nómina pagada', UI.moneda(pagado), pagos.length ? P(pagos.length, 'pago', 'pagos') : 'Sin pagos en el período', '#4C9F2E') +
+      PANEL._tarjeta('nomPorPagar', 'Nómina por pagar · hoy', UI.moneda(d.totalPendiente), P(debe.length, 'mes pendiente', 'meses pendientes'), '#D97706');
   },
 
   _esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
@@ -22,10 +44,10 @@ const NOMINA = {
   _dia(f) { return f ? f.split('-').reverse().join('/') : ''; },
 
   pintar() {
-    const d = this.datos, caja = document.getElementById('panel-nomina-caja'); if (!d || !caja) return;
+    const d = this.datos, caja = document.getElementById('nomina-caja'); if (!d || !caja) return;
     const celda = 'padding:6px 10px;border-bottom:1px solid #E2E8F0;';
     const num = celda + 'text-align:right;white-space:nowrap;';
-    let html = '';
+    let html = '<p class="panel-nota">La nómina de cada mes se registra en Operación: <b>Nota Contable</b> para causarla y <b>Comp. Egreso</b> por cada pago. Aquí se ve lo que falta.</p>';
     if (!d.empleados.length) {
       html += '<p class="panel-nota">Agregue los empleados para ver lo pagado y lo pendiente de cada mes.</p>';
     } else {

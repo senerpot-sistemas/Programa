@@ -1463,7 +1463,7 @@ const PANEL = {
       '<button type="button" onclick="PANEL.cerrarLista()" aria-label="Cerrar">×</button></div>' +
       '<div class="panel-lista-cuerpo">' + (l.filas.length
         ? '<table><thead><tr>' + l.columnas.map(c => '<th>' + e(c) + '</th>').join('') + '</tr></thead><tbody>' +
-          l.filas.map(f => '<tr>' + f.map((c, i) => '<td data-col="' + e(l.columnas[i]) + '">' + e(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table>'
+          l.filas.map(f => '<tr>' + f.map((c, i) => '<td data-col="' + e(l.columnas[i]) + '">' + (c && typeof c === 'object' ? (/^https:\/\//.test(c.url) ? '<a href="' + e(c.url) + '" target="_blank" rel="noopener">' + e(c.texto) + '</a>' : e(c.texto)) : e(c)) + '</td>').join('') + '</tr>').join('') + '</tbody></table>'
         : '<p class="panel-lista-vacia">No hay registros.</p>') + '</div>' +
       '<div class="panel-lista-pie"><span>' + this._plural(l.filas.length, 'registro', 'registros') + '</span><b>' + e(l.total) + '</b></div></div>';
     caja.hidden = false;

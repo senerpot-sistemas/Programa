@@ -721,8 +721,8 @@
           </div>
 
           <div id="panel-nomina" hidden>
-            <div class="panel-section-head"><h4><span class="dot"></span><span>Nómina mes a mes</span></h4></div>
-            <div class="chart-card" id="panel-nomina-caja"></div>
+            <div class="panel-section-head"><h4><span class="dot"></span><span id="panel-t-nomina">Nómina</span></h4></div>
+            <div class="metric-grid panel-kpis" id="panel-g-nomina"></div>
           </div>
 
           <p class="panel-nota">En ofertas y trabajos, los valores son los totales de cada oferta.</p>
@@ -1297,6 +1297,7 @@
           <button class="subtab" id="ctt-consultas"  onclick="CONTABILIDAD.tab('consultas')">🔍 Consultas</button>
           <button class="subtab" id="ctt-reportes"   onclick="CONTABILIDAD.tab('reportes')">📈 Reportes</button>
           <button class="subtab" id="ctt-bancos"     onclick="CONTABILIDAD.tab('bancos')">🏦 Bancos</button>
+          <button class="subtab" id="ctt-nomina" onclick="CONTABILIDAD.tab('nomina');NOMINA.cargar()">👥 Nómina</button>
           <button class="subtab" id="ctt-siigo"      onclick="CONTABILIDAD.tab('siigo');SIIGO_UI.montar()">📥 Importar Siigo</button>
         </div>
 
@@ -1472,6 +1473,7 @@
         </div>
 
         <!-- IMPORTAR FACTURA DE SIIGO -->
+        <div id="ctv-nomina" class="subview"><div class="chart-card" id="nomina-caja"><p class="panel-nota">Cargando…</p></div></div>
         <div id="ctv-siigo" class="subview"><div id="siigo-root"></div></div>
 
         <!-- Modal: Nuevo Tercero -->
@@ -1775,8 +1777,8 @@
 <script src="js/contabilidad.js?v=20261218a"></script>
 <script src="js/siigo_lector.js?v=g5"></script>
 <script src="js/siigo_ui.js?v=g3"></script>
-<script src="js/modulos.js?v=20261218b"></script>
-  <script src="js/nomina_ui.js?v=20261221"></script>
+<script src="js/modulos.js?v=20261221b"></script>
+  <script src="js/nomina_ui.js?v=20261221b"></script>
 
 <style>
   /* KPI cards */
