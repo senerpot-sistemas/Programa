@@ -1183,11 +1183,11 @@ const PANEL = {
   _veContabilidad() { return typeof AUTH === 'undefined' || ['ADMINISTRADOR', 'ADMINISTRATIVO', 'GERENTE_ADMINISTRATIVO'].includes(AUTH.rol); },
 
   async _cargarContabilidad() {
-    this._docs = null;
+    this._docs = null; this._resultado = null; this._sinFacturar = null;
     if (!this._veContabilidad()) return;
     try {
       const r = await API.callCached('panelContabilidad', {}, 180);
-      if (r && r.exito) this._docs = r.documentos;
+      if (r && r.exito) { this._docs = r.documentos; this._resultado = r.resultado || null; this._sinFacturar = r.sinFacturar || null; }
     } catch (e) {}
   },
 
@@ -1262,6 +1262,7 @@ const PANEL = {
     this._pintarPendientes();
     this._pintarTrabajos();
     this._pintarContabilidad();
+    if (this._veContabilidad()) this._pintarResultado();
     this._pintarGrafica();
     if (typeof NOMINA !== 'undefined') NOMINA.cargar();
     const c = this._corte;
@@ -1420,6 +1421,40 @@ const PANEL = {
     this._listas.cCartera = { titulo: 'Por cobrar según contabilidad', explica: 'Saldo de ventas sin recibo de caja, de cualquier fecha.',
       columnas: ['Documento', 'Tercero', 'Fecha', 'Saldo'], filas: l.map(d => [d.id, d.tercero, d.fecha, UI.moneda(d.saldo)]), total: UI.moneda(total) };
     caja.innerHTML += this._tarjeta('cCartera', 'Por cobrar · hoy', UI.moneda(total), P(l.length, 'documento con saldo', 'documentos con saldo') + (hayRecibos ? '' : ' · falta registrar los cobros'), '#0B3D62');
+  },
+
+  // Utilidad según contabilidad: ingresos (clase 4) menos gastos (5) y costos (6 y 7) del período elegido.
+  _pintarResultado() {
+    const caja = document.getElementById('panel-g-resultado'); if (!caja) return;
+    const t = document.getElementById('panel-t-resultado');
+    if (t) t.textContent = 'Resultado · ' + this._nombrePeriodo();
+    if (!this._resultado) { caja.innerHTML = '<p class="panel-nota">No se pudo calcular el resultado. Toque «Actualizar».</p>'; return; }
+    const cuentas = {};
+    this._resultado.forEach(([mes, cuenta, nombre, valor]) => {
+      const a = parseInt(mes.slice(0, 4), 10), m = parseInt(mes.slice(5, 7), 10) - 1;
+      if (a !== this.anio || (this.periodo !== 'ANIO' && m !== this.periodo)) return;
+      cuentas[cuenta] = cuentas[cuenta] || { cuenta, nombre, valor: 0 };
+      cuentas[cuenta].valor += valor;
+    });
+    const de = clases => Object.values(cuentas).filter(c => clases.includes(c.cuenta.charAt(0))).sort((a, b) => b.valor - a.valor);
+    const ing = de(['4']), egr = de(['5', '6', '7']);
+    const vI = this._suma(ing, c => c.valor), vE = this._suma(egr, c => c.valor), u = vI - vE;
+    const per = this._nombrePeriodo();
+    const lista = (titulo, explica, l, total) => ({ titulo: titulo + ' · ' + per, explica, columnas: ['Cuenta', 'Nombre', 'Valor'],
+      filas: l.map(c => [c.cuenta, c.nombre, UI.moneda(c.valor)]), total: UI.moneda(total) });
+    this._listas.rIngresos = lista('Ingresos facturados', 'Lo facturado, sin IVA, más intereses del banco.', ing, vI);
+    this._listas.rEgresos = lista('Costos y gastos', 'Todo lo registrado como costo o gasto. No incluye préstamos devueltos ni pagos a proveedores de compras ya contadas.', egr, vE);
+    this._listas.rUtilidad = { titulo: 'Utilidad · ' + per, explica: 'Ingresos facturados menos costos y gastos. Antes de impuesto de renta.', columnas: ['Concepto', 'Valor'],
+      filas: [['Ingresos facturados', UI.moneda(vI)], ['Gastos de administración y ventas', UI.moneda(-this._suma(de(['5']), c => c.valor))], ['Costos de los trabajos', UI.moneda(-this._suma(de(['6', '7']), c => c.valor))]], total: UI.moneda(u) };
+    const ant = [...(this._sinFacturar || [])].sort((a, b) => b[1] - a[1]), vA = this._suma(ant, x => x[1]);
+    this._listas.rSinFacturar = { titulo: 'Recibido sin facturar · hoy', explica: 'Dinero que los clientes ya pagaron y todavía no tiene factura. No suma en la utilidad hasta que se facture.',
+      columnas: ['Cliente', 'Valor'], filas: ant.map(x => [x[0], UI.moneda(x[1])]), total: UI.moneda(vA) };
+    const margen = vI > 0 ? 'Margen ' + Math.round(u / vI * 100) + ' % · antes de renta' : 'Antes de impuesto de renta';
+    caja.innerHTML =
+      this._tarjeta('rIngresos', 'Ingresos facturados', UI.moneda(vI), 'Sin IVA', '#4C9F2E') +
+      this._tarjeta('rEgresos', 'Costos y gastos', UI.moneda(vE), this._plural(egr.length, 'cuenta', 'cuentas'), '#D97706') +
+      this._tarjeta('rUtilidad', u < 0 ? 'Pérdida' : 'Utilidad', UI.moneda(u), margen, u < 0 ? '#D32F2F' : '#0B3D62') +
+      this._tarjeta('rSinFacturar', 'Recibido sin facturar · hoy', UI.moneda(vA), 'No suma en la utilidad', '#64748B');
   },
 
   _millones(v) { return '$ ' + (v / 1e6).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' M'; },

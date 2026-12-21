@@ -715,9 +715,12 @@
           <div class="chart-card panel-chart"><div style="height:270px;"><canvas id="panel-chart-meses" role="img" aria-label="Valor cotizado y aprobado por mes"></canvas></div></div>
 
           <div id="panel-contab" hidden>
+            <div class="panel-section-head"><h4><span class="dot"></span><span id="panel-t-resultado">Resultado</span></h4></div>
+            <div class="metric-grid panel-kpis" id="panel-g-resultado"></div>
+            <p class="panel-nota">Según lo registrado en contabilidad, por fecha de cada documento.</p>
             <div class="panel-section-head"><h4><span class="dot"></span><span id="panel-t-contab">Contabilidad registrada</span></h4></div>
             <div class="metric-grid panel-kpis" id="panel-g-contab"></div>
-            <p class="panel-nota">Cifras parciales: solo lo que ya está registrado. No calcule utilidad con ellas todavía.</p>
+            <p class="panel-nota">Solo lo que ya está registrado.</p>
           </div>
 
           <div id="panel-nomina" hidden>
@@ -1777,7 +1780,7 @@
 <script src="js/contabilidad.js?v=20261218a"></script>
 <script src="js/siigo_lector.js?v=g5"></script>
 <script src="js/siigo_ui.js?v=g3"></script>
-<script src="js/modulos.js?v=20261221b"></script>
+<script src="js/modulos.js?v=20261221c"></script>
   <script src="js/nomina_ui.js?v=20261221b"></script>
 
 <style>
