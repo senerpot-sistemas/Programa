@@ -192,6 +192,7 @@ const OFERTAS = {
     document.querySelectorAll('#view-ofertas .subview').forEach(v => v.classList.remove('active'));
     document.getElementById('ot-' + id)?.classList.add('active');
     document.getElementById('ov-' + id)?.classList.add('active');
+    if (id === 'catalogo' && typeof CATALOGO !== 'undefined') CATALOGO.abrir();
   },
 
   // ──────────────────────────────────────────
@@ -236,9 +237,9 @@ const OFERTAS = {
         <td>${i.DESCRIPCION_SERVICIO || i.DESCRIPCION || ''}</td>
         <td>${i.UNIDAD || 'UN'}</td>
         <td>${UI.moneda(i.PRECIO_VENTA_LISTA || i.PRECIO || 0)}</td>
-        <td>
+        <td>${String(i.CATEGORIA || '').indexOf('CAT_') === 0 ? '<span style="font-size:12px;color:#64748B">Se edita en Catálogo maestro</span>' : `
           <button class="btn-icon btn-icon-edit" onclick='OFERTAS.editarServicioUI(${JSON.stringify(i).replace(/'/g,"&#39;")})' title="Editar">✏️ Editar</button>
-          <button class="btn-icon btn-icon-del"  onclick='OFERTAS.eliminarServicioUI(${JSON.stringify(i).replace(/'/g,"&#39;")},this)' title="Eliminar">🗑️ Eliminar</button>
+          <button class="btn-icon btn-icon-del"  onclick='OFERTAS.eliminarServicioUI(${JSON.stringify(i).replace(/'/g,"&#39;")},this)' title="Eliminar">🗑️ Eliminar</button>`}
         </td>`;
       tbody.appendChild(tr);
     });

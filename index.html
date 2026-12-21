@@ -757,6 +757,7 @@
           <button class="subtab" id="ot-historial"  onclick="OFERTAS.tab('historial')">🕘 Historial</button>
           <button class="subtab" id="ot-clientes"   onclick="OFERTAS.tab('clientes')">👥 Clientes</button>
           <button class="subtab" id="ot-servicios"  onclick="OFERTAS.tab('servicios')">📋 Servicios</button>
+          <button class="subtab" id="ot-catalogo"   onclick="OFERTAS.tab('catalogo')">💲 Catálogo maestro</button>
         </div>
 
         <!-- GENERADOR — asistente de 5 etapas (los mismos campos y funciones de siempre, reorganizados) -->
@@ -1202,6 +1203,11 @@
             <tbody id="of-tbody-srv"></tbody>
           </table>
           </div>
+        </div>
+
+        <!-- CATÁLOGO MAESTRO DE PRECIOS -->
+        <div id="ov-catalogo" class="subview">
+          <div id="cat-caja"></div>
         </div>
 
         <!-- Modal: Cliente -->
@@ -1775,6 +1781,7 @@
 <script src="js/auth.js?v=20261221b"></script>
   <script src="js/notif_ui.js?v=20261221"></script>
   <script src="js/correccion_ui.js?v=20261221"></script>
+  <script src="js/catalogo_ui.js?v=20261221"></script>
 <script src="js/ofertas.js?v=20261218c"></script>
 <script src="js/ofertas_nodia.js?v=20261130a"></script>
 <script src="js/oferta_wizard.js?v=w4"></script>
