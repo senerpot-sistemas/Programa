@@ -1263,6 +1263,7 @@ const PANEL = {
     this._pintarTrabajos();
     this._pintarContabilidad();
     this._pintarGrafica();
+    if (typeof NOMINA !== 'undefined') NOMINA.cargar();
     const c = this._corte;
     const corte = document.getElementById('panel-corte');
     if (corte && c) corte.textContent = 'Datos al ' + c.toLocaleDateString('es-CO') + ', ' + c.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
