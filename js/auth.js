@@ -291,6 +291,7 @@ const USUARIOS = {
     try {
       this.DB = await API.call('listarUsuarios');
       this.render();
+      if (typeof NOTIF !== 'undefined') NOTIF.init();
     } catch (e) { UI.toast('Error cargando usuarios: ' + e.message, 'err'); return false; }
   },
 
