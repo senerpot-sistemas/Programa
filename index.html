@@ -1302,6 +1302,7 @@
           <button class="subtab" id="ctt-bancos"     onclick="CONTABILIDAD.tab('bancos')">🏦 Bancos</button>
           <button class="subtab" id="ctt-nomina" onclick="CONTABILIDAD.tab('nomina');NOMINA.cargar()">👥 Nómina</button>
           <button class="subtab" id="ctt-siigo"      onclick="CONTABILIDAD.tab('siigo');SIIGO_UI.montar()">📥 Importar Siigo</button>
+          <button class="subtab" id="ctt-exportar"   onclick="CONTABILIDAD.tab('exportar');EXPORTAR.montar()">📤 Exportar a Siigo</button>
         </div>
 
         <!-- OPERACIÓN -->
@@ -1478,6 +1479,7 @@
         <!-- IMPORTAR FACTURA DE SIIGO -->
         <div id="ctv-nomina" class="subview"><div class="chart-card" id="nomina-caja"><p class="panel-nota">Cargando…</p></div></div>
         <div id="ctv-siigo" class="subview"><div id="siigo-root"></div></div>
+        <div id="ctv-exportar" class="subview"><div class="chart-card" id="exportar-root"></div></div>
 
         <!-- Modal: Nuevo Tercero -->
         <div id="ct-modal-tercero" class="modal-overlay">
@@ -1777,7 +1779,8 @@
 <script src="js/pvsyst.js?v=s4"></script>
 <script src="js/oferta_solar.js?v=s7"></script>
 <script src="js/historial_ui.js?v=h7"></script>
-<script src="js/contabilidad.js?v=20261218a"></script>
+<script src="js/contabilidad.js?v=20261221d"></script>
+<script src="js/exportar_ui.js?v=20261221d"></script>
 <script src="js/siigo_lector.js?v=g5"></script>
 <script src="js/siigo_ui.js?v=g3"></script>
 <script src="js/modulos.js?v=20261221c"></script>

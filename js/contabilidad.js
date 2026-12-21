@@ -450,6 +450,8 @@ const CONTABILIDAD = {
     // esta bandera cubre también el caso de un segundo clic disparado antes
     // de que el navegador termine de pintar el botón como deshabilitado.
     if (this._guardando) return;
+    const idTercero = (document.getElementById('ct-tercero')?.value || '').split(' - ')[0].replace(/[.\s]/g, '');
+    if (!/^\d{5,15}(-\d)?$/.test(idTercero)) { UI.toast('Falta la cédula o NIT: escoja el tercero de la lista o créelo con +', 'warn'); return; }
     if (!confirm('¿Procesar documento?')) return;
     if (this._guardando) return;
     this._guardando = true;
