@@ -115,6 +115,7 @@ const CONTABILIDAD = {
       }
     }
 
+    if (typeof ANTICIPOS !== 'undefined') ANTICIPOS.pintarGuia(td);
     this.autoCompletarConcepto();
     if (['RC','CE'].includes(td)) this.mostrarCartera();
     if (['RC','NCR'].includes(td)) this.actualizarListaRef();
@@ -356,6 +357,7 @@ const CONTABILIDAD = {
     if (!div) return;
     const esEgreso = this.getTipoDoc() === 'CE';
     const pendientes = (this.DB.cartera || []).filter(c => c.nit === nit);
+    if (typeof ANTICIPOS !== 'undefined') ANTICIPOS.pintarPanelRC(nit, esEgreso);
     if (!pendientes.length) { div.innerHTML = '<small style="color:var(--primary)">¡Paz y Salvo!</small>'; return; }
     div.innerHTML = pendientes.map(p => `
       <div class="cartera-item">
@@ -474,6 +476,7 @@ const CONTABILIDAD = {
       const r = await API.call('procesarDocumento', pkg);
       if (r.exito) {
         API.clearCache('obtenerDatosERP', {}); if (typeof DatosERP !== 'undefined') DatosERP.invalidar(); // la cartera cambió — que la próxima carga la traiga fresca
+        if (typeof ANTICIPOS !== 'undefined') ANTICIPOS.refrescarCaches();
         UI.toast('✅ Guardado: ' + r.consecutivo, 'ok');
         if (r.url) window.open(r.url, '_blank');
         this.resetForm();
@@ -580,6 +583,7 @@ const CONTABILIDAD = {
       const res = await API.call('anularDocumento', { id: idDoc, motivo });
       if (!res.exito) { UI.toast(res.error, 'err'); return; }
       API.clearCache('obtenerDatosERP', {}); if (typeof DatosERP !== 'undefined') DatosERP.invalidar(); // la cartera cambió — que la próxima carga la traiga fresca
+      if (typeof ANTICIPOS !== 'undefined') ANTICIPOS.refrescarCaches();
       UI.toast(res.mensaje, 'ok');
       this.buscarHistorial();
     } catch(e) { UI.toast(e.message, 'err'); }

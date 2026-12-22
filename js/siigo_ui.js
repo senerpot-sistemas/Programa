@@ -204,6 +204,7 @@ const SIIGO_UI = {
       const r = await API.call('importarFacturaSiigo', { factura: f, cuentas: this._cuentas, hashArchivo: lec.hash, archivoBase64: await this.aBase64(this._archivo), archivoMime: this._archivo.type, archivoNombre: this._archivo.name, via: lec.via, idProyecto: idProyecto || '' });
       if (r && r.exito) {
         API.clearCache('obtenerDatosERP', {}); if (typeof DatosERP !== 'undefined') DatosERP.invalidar();
+        API.clearCache('panelContabilidad', {}); API.clearCache('panelEstadoOfertas', {});
         const py = r.proyecto, lig = py ? '<br>Ligada a <b>' + this.esc(py.id) + '</b>: ' + (py.completo ? 'el proyecto quedó <b>' + this.esc(py.estado) + '</b>.' : 'facturado <b>' + this.m(py.facturado) + '</b> de ' + this.m(py.valor) + '.') : r.avisoProyecto ? '<br><b style="color:#B45309;">No se ligó al proyecto: ' + this.esc(r.avisoProyecto) + '</b>' : '';
         UI.toast('✅ ' + r.mensaje + (r.tercerosCreado ? ' (cliente creado en Terceros)' : ''), 'ok');
         this.$('siigo-resultado').innerHTML = `<div style="background:#ECFDF5;border:1px solid #A7F3D0;color:#064E3B;padding:14px;border-radius:8px;font-size:13.5px;">✅ <b>${this.esc(r.consecutivo)}</b> importada. Quedó en cartera por <b>${this.m(r.saldoCartera)}</b>.

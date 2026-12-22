@@ -1326,6 +1326,20 @@
             <label class="doc-card" onclick="CONTABILIDAD.activarDoc(this)"><input type="radio" name="ct-td" value="NCR" onchange="CONTABILIDAD.cambiarContexto()"><div class="doc-card-icon">📉</div><div class="doc-card-name">Nota Crédito</div></label>
             <label class="doc-card" onclick="CONTABILIDAD.activarDoc(this)"><input type="radio" name="ct-td" value="NC" onchange="CONTABILIDAD.cambiarContexto()"><div class="doc-card-icon">📓</div><div class="doc-card-name">Nota Contable</div></label>
           </div>
+          <div id="ct-hint" style="display:none;background:#F8FAFC;border:1px solid #E2E8F0;color:#334155;padding:9px 14px;border-radius:8px;font-size:12.5px;margin:-6px 0 10px;"></div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px;"><span style="font-size:12px;color:#64748B;">Atajo:</span><button class="btn-primary-sm" type="button" onclick="ANTICIPOS.abrir()">🔗 Aplicar anticipo a una factura</button><span style="font-size:12px;color:#64748B;">el cliente pagó por adelantado y ya se le facturó</span></div>
+          <details style="margin:0 0 14px;font-size:12.5px;"><summary style="cursor:pointer;color:#1E3A5F;font-weight:600;">📘 Guía rápida: ¿qué documento uso en cada caso?</summary>
+            <table class="data-tbl" style="margin-top:6px;"><thead><tr><th>Lo que pasó</th><th>Qué hacer</th></tr></thead><tbody>
+              <tr><td>Un cliente me pagó una factura</td><td><b>Recibo Caja</b> → escoja al cliente y, en el panel verde, la factura.</td></tr>
+              <tr><td>Un cliente pagó por adelantado (todavía no hay factura)</td><td><b>Recibo Caja</b> → «Registrar como anticipo» en el panel verde.</td></tr>
+              <tr><td>Ya se le facturó a un cliente que tenía anticipo</td><td>Botón <b>Aplicar anticipo a una factura</b> (arriba). No hace falta ningún otro documento.</td></tr>
+              <tr><td>Facturé en Siigo</td><td>Pestaña <b>Importar Siigo</b>.</td></tr>
+              <tr><td>Le pagué a un proveedor</td><td><b>Comp. Egreso</b>. Si paga una factura de compra, escójala en el panel verde.</td></tr>
+              <tr><td>Me llegó una factura de un proveedor</td><td><b>Factura Compra</b>.</td></tr>
+              <tr><td>Devolución o descuento de una venta</td><td><b>Nota Crédito</b>, con la factura de referencia.</td></tr>
+              <tr><td>Me equivoqué en un documento</td><td>No se edita ni se borra: en <b>Consultas</b> anúlelo y regístrelo bien. Queda rastro de todo.</td></tr>
+              <tr><td>Un ajuste interno que no mueve plata</td><td><b>Nota Contable</b> (consulte antes con el contador). <b>Cta. Cobro</b> y <b>Factura Venta</b> son ventas: nunca para cruces.</td></tr>
+            </tbody></table></details>
           <div class="field-grid-auto" style="display:grid;grid-template-columns:1fr 2fr 1fr 1fr;gap:12px;margin-bottom:14px;">
             <div class="field-group"><label>Fecha</label><input type="date" id="ct-fecha" onchange="CONTABILIDAD.calcularVencimiento()"></div>
             <div class="field-group">
@@ -1406,6 +1420,7 @@
             <div id="ct-cartera-panel" style="display:none;margin-top:12px;background:#E8F5E9;padding:12px;border-radius:6px;border:1px solid #A5D6A7;">
               <div id="ct-cartera-titulo" style="font-weight:500;font-size:13px;color:#2E7D32;margin-bottom:8px;">Facturas pendientes del cliente</div>
               <div id="ct-lista-cartera"><small style="color:#64748B;">Seleccione un cliente primero</small></div>
+              <div id="ct-anticipo-caja"></div>
             </div>
           </div>
           <div class="table-scroll">
@@ -1781,6 +1796,7 @@
 <script src="js/auth.js?v=20261221b"></script>
   <script src="js/notif_ui.js?v=20261221"></script>
   <script src="js/correccion_ui.js?v=20261221"></script>
+  <script src="js/anticipos_ui.js?v=20261222"></script>
   <script src="js/catalogo_ui.js?v=20261221b"></script>
 <script src="js/ofertas.js?v=20261221c"></script>
 <script src="js/ofertas_nodia.js?v=20261130a"></script>
@@ -1789,10 +1805,10 @@
 <script src="js/pvsyst.js?v=s4"></script>
 <script src="js/oferta_solar.js?v=s7"></script>
 <script src="js/historial_ui.js?v=h8"></script>
-<script src="js/contabilidad.js?v=20261221d"></script>
+<script src="js/contabilidad.js?v=20261222"></script>
 <script src="js/exportar_ui.js?v=20261221d"></script>
 <script src="js/siigo_lector.js?v=g5"></script>
-<script src="js/siigo_ui.js?v=g3"></script>
+<script src="js/siigo_ui.js?v=g4"></script>
 <script src="js/modulos.js?v=20261221d"></script>
   <script src="js/nomina_ui.js?v=20261221b"></script>
 
