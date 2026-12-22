@@ -4,6 +4,13 @@ const CATALOGO = {
   esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
   puede() { return typeof AUTH !== 'undefined' && AUTH.rol === 'ADMINISTRADOR'; },
   num(v) { return Math.round(parseFloat(String(v == null ? '' : v).replace(/[^0-9]/g, '')) || 0); },
+  dec(v) { const n = parseFloat(String(v == null ? '' : v).replace(',', '.').replace(/[^0-9.]/g, '')); return isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : 0; },
+  // mismo cálculo que el servidor, para mostrar el precio mientras se escribe
+  calcSitio(x) {
+    const c = this.S.config, mat = Math.round(x.empaqueM * c.icCosto + x.juegos * c.juegoCosto + x.consumibles);
+    const calc = Math.round((x.manoObra * (1 + c.margenMoPct / 100) + mat * (1 + c.margenPct / 100) + x.movilizacion) / c.redondeoSitio) * c.redondeoSitio;
+    return { mat, calc, mo: Math.round(x.manoObra * (1 + c.margenMoPct / 100)), matV: Math.round(mat * (1 + c.margenPct / 100)) };
+  },
   m(n) { return n == null ? '—' : UI.moneda(n); },
 
   async abrir() { if (!this.S) await this.cargar(); else this.pintar(); },
@@ -23,7 +30,7 @@ const CATALOGO = {
     const S = this.S, adm = this.puede();
     if (S.vacio) {
       caja.innerHTML = '<div class="panel-card" style="max-width:640px"><h3 style="margin:0 0 8px">Catálogo maestro de precios</h3>' +
-        '<p style="font-size:13.5px;line-height:1.5">Aquí quedan los precios de <b>mantenimiento en sitio</b> (el de taller más movilización y personal en campo) y los <b>materiales con su costo real de compra</b> (empaques, tornillería, pintura, aceite dieléctrico, etc.) para armar ofertas con números verdaderos.</p>' +
+        '<p style="font-size:13.5px;line-height:1.5">Aquí quedan los precios de <b>mantenimiento en sitio</b> (cambio de empaques: mano de obra del técnico + materiales + movilización) y los <b>materiales con su costo real de compra</b> (empaques, tornillería, pintura, aceite dieléctrico, etc.) para armar ofertas con números verdaderos.</p>' +
         (adm ? '<p style="font-size:13px;color:#64748B">La carga inicial toma 72 materiales del inventario del taller, el margen del 30 % y un precio en sitio por cada mantenimiento de la lista de servicios. Después todo se edita desde esta pantalla.</p><button class="btn-primary-sm" onclick="CATALOGO.sembrar(this)">Cargar catálogo inicial</button>' : '<p class="panel-nota">Todavía no se ha cargado. Lo carga el Administrador.</p>') + '</div>';
       return;
     }
@@ -39,7 +46,8 @@ const CATALOGO = {
   htmlSitio() {
     const adm = this.puede(), q = this.fSitio.toLowerCase();
     const filas = this.S.sitio.filter(x => (this.verRetirados || x.activo) && (!q || (x.codigoSitio + ' ' + x.descripcion).toLowerCase().includes(q)));
-    return '<p style="font-size:13px;color:#475569;margin:0 0 10px">Precio en sitio = <b>precio de taller</b> (de la lista de Servicios) + <b>movilización y personal en campo</b>. Si cambia el precio de taller, el de sitio lo sigue solo. El aceite dieléctrico y los materiales se suman aparte en la oferta, por cantidad real.</p>' +
+    const c = this.S.config;
+    return '<p style="font-size:13px;color:#475569;margin:0 0 10px">Mantenimiento en sitio = <b>cambio de empaques</b> (sin horno, termovacío ni aceite). Precio = <b>mano de obra del técnico + ' + c.margenMoPct + ' %</b> + <b>materiales a costo real + ' + c.margenPct + ' %</b> (empaque, tornillería y consumibles) + <b>movilización</b>, redondeado a $' + c.redondeoSitio.toLocaleString('es-CO') + '. El precio de taller es solo de referencia. El aceite dieléctrico se suma aparte en la oferta, por galones repuestos.</p>' +
       '<div class="module-toolbar" style="flex-wrap:wrap;gap:8px"><input type="search" class="search-bar" placeholder="Buscar transformador…" value="' + this.esc(this.fSitio) + '" oninput="CATALOGO.fSitio=this.value;CATALOGO.repintarSitio()">' +
       '<label style="font-size:12px"><input type="checkbox" ' + (this.verRetirados ? 'checked' : '') + ' onchange="CATALOGO.verRetirados=this.checked;CATALOGO.pintar()"> Ver retirados</label>' +
       (adm ? '<button class="btn-primary-sm" onclick="CATALOGO.modalSitio()">+ Agregar transformador</button>' : '') + '</div>' +
@@ -51,11 +59,12 @@ const CATALOGO = {
     document.getElementById('cat-sitio-tabla').innerHTML = this.tablaSitio(filas, adm);
   },
   tablaSitio(filas, adm) {
-    return '<table class="data-tbl" style="min-width:900px"><thead><tr><th style="width:110px">Código</th><th>Descripción</th><th style="width:120px;text-align:right">Taller</th><th style="width:130px;text-align:right">Movilización y personal</th><th style="width:130px;text-align:right">Precio en sitio</th>' + (adm ? '<th style="width:170px"></th>' : '') + '</tr></thead><tbody>' +
+    const th = (t, w) => '<th style="width:' + w + 'px;text-align:right">' + t + '</th>', td = n => '<td style="text-align:right">' + n + '</td>';
+    return '<table class="data-tbl" style="min-width:1060px"><thead><tr><th style="width:100px">Código</th><th>Descripción</th>' + th('Taller (referencia)', 110) + th('Técnico (costo)', 100) + th('Materiales (costo)', 100) + th('Movilización', 100) + th('Precio en sitio', 120) + (adm ? '<th style="width:170px"></th>' : '') + '</tr></thead><tbody>' +
       (filas.length ? filas.map(x => '<tr' + (x.activo ? '' : ' style="opacity:.55"') + '><td>' + this.esc(x.codigoSitio) + '</td><td>' + this.esc(x.descripcion) + (x.nota ? '<div style="font-size:11.5px;color:#64748B">' + this.esc(x.nota) + '</div>' : '') + (x.activo ? '' : ' <span class="badge badge-gray">Retirado</span>') + '</td>' +
-        '<td style="text-align:right">' + (x.tallerOk ? this.m(x.precioTaller) : '<span style="color:#B91C1C;font-size:12px">no está en Servicios</span>') + '</td><td style="text-align:right">' + this.m(x.movilizacion) + '</td>' +
-        '<td style="text-align:right"><b>' + this.m(x.precioSitio) + '</b>' + (x.precioFijo > 0 ? '<div style="font-size:11px;color:#64748B">precio fijo</div>' : '') + '</td>' +
-        (adm ? '<td><button class="btn-icon btn-icon-edit" onclick="CATALOGO.modalSitio(\'' + x.id + '\')">✏️ Editar</button> <button class="btn-icon btn-icon-del" onclick="CATALOGO.retirar(\'sitio\',\'' + x.id + '\',' + (x.activo ? 'false' : 'true') + ')">' + (x.activo ? 'Retirar' : 'Reactivar') + '</button></td>' : '') + '</tr>').join('') : '<tr><td colspan="6">No hay registros.</td></tr>') + '</tbody></table>';
+        '<td style="text-align:right;color:#64748B">' + (x.tallerOk ? this.m(x.precioTaller) : '—') + '</td>' + td(x.modo === 'receta' ? this.m(x.manoObra) : '—') + td(x.modo === 'receta' ? this.m(x.materialesCosto) : '—') + td(this.m(x.movilizacion)) +
+        '<td style="text-align:right"><b>' + this.m(x.precioSitio) + '</b>' + (x.modo === 'fijo' ? '<div style="font-size:11px;color:#64748B">precio fijo</div>' : (x.modo === 'taller' ? '<div style="font-size:11px;color:#B45309">sin receta: taller + movilización</div>' : '')) + '</td>' +
+        (adm ? '<td><button class="btn-icon btn-icon-edit" onclick="CATALOGO.modalSitio(\'' + x.id + '\')">✏️ Editar</button> <button class="btn-icon btn-icon-del" onclick="CATALOGO.retirar(\'sitio\',\'' + x.id + '\',' + (x.activo ? 'false' : 'true') + ')">' + (x.activo ? 'Retirar' : 'Reactivar') + '</button></td>' : '') + '</tr>').join('') : '<tr><td colspan="8">No hay registros.</td></tr>') + '</tbody></table>';
   },
 
   // ── Materiales ──
@@ -82,11 +91,13 @@ const CATALOGO = {
 
   // ── Margen y cambios ──
   htmlAjustes() {
-    const adm = this.puede();
-    return '<div class="panel-card" style="max-width:560px;margin-bottom:16px"><h3 style="margin:0 0 6px">Margen sobre materiales</h3>' +
-      '<p style="font-size:13px;color:#475569;margin:0 0 10px">Se suma al costo de compra de cada material (no aplica a los de precio fijo, como el aceite dieléctrico). Al cambiarlo se recalculan todos los precios de venta.</p>' +
-      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="text" id="cat-margen" inputmode="decimal" value="' + this.S.config.margenPct + '" style="width:90px" ' + (adm ? '' : 'disabled') + '> %' +
-      (adm ? '<input type="text" id="cat-margen-motivo" placeholder="Nota del cambio (opcional)" style="flex:1;min-width:180px"><button class="btn-primary-sm" onclick="CATALOGO.guardarMargen(this)">Guardar margen</button>' : '') + '</div></div>' +
+    const adm = this.puede(), c = this.S.config;
+    const caja = (tit, txt, id, val, idMotivo, fn, btn) => '<div class="panel-card" style="max-width:560px;margin-bottom:16px"><h3 style="margin:0 0 6px">' + tit + '</h3>' +
+      '<p style="font-size:13px;color:#475569;margin:0 0 10px">' + txt + '</p>' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="text" id="' + id + '" inputmode="decimal" value="' + val + '" style="width:90px" ' + (adm ? '' : 'disabled') + '> %' +
+      (adm ? '<input type="text" id="' + idMotivo + '" placeholder="Nota del cambio (opcional)" style="flex:1;min-width:180px"><button class="btn-primary-sm" onclick="' + fn + '">' + btn + '</button>' : '') + '</div></div>';
+    return caja('Margen sobre materiales', 'Se suma al costo de compra de cada material (no aplica a los de precio fijo, como el aceite dieléctrico) y a los materiales del mantenimiento en sitio. Al cambiarlo se recalculan todos los precios de venta.', 'cat-margen', c.margenPct, 'cat-margen-motivo', 'CATALOGO.guardarMargen(this)', 'Guardar margen') +
+      caja('Utilidad sobre la mano de obra del técnico', 'Se suma a lo que cobra el técnico por el trabajo (monofásico, trifásico y trifásico desde 1 MVA) en los precios de mantenimiento en sitio. En 0 % el técnico se cobra a costo.', 'cat-margen-mo', c.margenMoPct, 'cat-margen-mo-motivo', 'CATALOGO.guardarMargenMo(this)', 'Guardar utilidad') +
       (adm ? '<h3 style="margin:0 0 6px">Últimos cambios del catálogo</h3><div id="cat-cambios"><p class="panel-nota">Cargando…</p></div>' : '');
   },
   async cargarCambios() {
@@ -147,26 +158,34 @@ const CATALOGO = {
     if (!this.puede()) return;
     const x = id ? this.S.sitio.find(y => y.id === id) : null;
     if (id && !x) return;
-    const sel = id ? '<div style="font-size:13px;margin-bottom:10px"><b>' + this.esc(x.codigoSitio) + '</b> — ' + this.esc(x.descripcion) + '<br>Precio de taller: <b>' + this.m(x.precioTaller) + '</b></div>' :
-      '<div class="field-group mb10"><label for="cat-f-taller">Transformador (de la lista de Servicios) *</label><select id="cat-f-taller" onchange="CATALOGO.vistaSitio()"><option value="">Elija…</option>' + this.S.tallerDisponibles.map(t => '<option value="' + this.esc(t.codigo) + '" data-p="' + t.precio + '">' + this.esc(t.codigo + ' — ' + t.descripcion + ' (' + UI.moneda(t.precio) + ')') + '</option>').join('') + '</select></div>';
+    const sel = id ? '<div style="font-size:13px;margin-bottom:10px"><b>' + this.esc(x.codigoSitio) + '</b> — ' + this.esc(x.descripcion) + '<br>Precio de taller (referencia): <b>' + this.m(x.precioTaller) + '</b></div>' :
+      '<div class="field-group mb10"><label for="cat-f-taller">Transformador (de la lista de Servicios) *</label><select id="cat-f-taller" onchange="CATALOGO.vistaSitio()"><option value="">Elija…</option>' + this.S.tallerDisponibles.map(t => '<option value="' + this.esc(t.codigo) + '">' + this.esc(t.codigo + ' — ' + t.descripcion + ' (taller ' + UI.moneda(t.precio) + ')') + '</option>').join('') + '</select></div>';
+    const n = (id2, etq, v, ex) => this._campo(id2, etq, v ? v : '', 'inputmode="decimal" oninput="CATALOGO.vistaSitio()" ' + (ex || ''));
+    const c = this.S.config;
     const m = this._modal(id ? 'Editar precio en sitio' : 'Agregar transformador en sitio', sel +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' + this._campo('cat-f-mov', 'Movilización y personal en campo ($)', x ? x.movilizacion : '', 'inputmode="numeric" oninput="CATALOGO.vistaSitio()"') + this._campo('cat-f-fijo', 'Precio fijo en sitio ($, opcional)', x && x.precioFijo ? x.precioFijo : '', 'inputmode="numeric" oninput="CATALOGO.vistaSitio()"') + '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' + n('cat-f-mo', 'Mano de obra del técnico ($)', x && x.manoObra) + n('cat-f-mov', 'Movilización ($)', x && x.movilizacion) + '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">' + n('cat-f-emp', 'Empaque IC100 (metros)', x && x.empaqueM) + n('cat-f-jue', 'Juegos de tornillería', x && x.juegos) + n('cat-f-con', 'Consumibles ($)', x && x.consumibles) + '</div>' +
+      '<div style="font-size:11.5px;color:#64748B;margin:-4px 0 10px">Metros de empaque = tapa + pasatapas + radiadores (IC100 a ' + UI.moneda(c.icCosto) + ' el metro, del catálogo de materiales). Consumibles: silicona, solvente, lija, retoque de pintura.</div>' +
+      this._campo('cat-f-fijo', 'Precio fijo en sitio ($, opcional: reemplaza el cálculo)', x && x.precioFijo ? x.precioFijo : '', 'inputmode="numeric" oninput="CATALOGO.vistaSitio()"') +
       '<div id="cat-f-vista" style="font-size:12.5px;color:#475569;margin:-2px 0 10px"></div>' + this._campo('cat-f-nota', 'Nota', x ? x.nota : '') +
       (id ? this._campo('cat-f-motivo', 'Nota del cambio (opcional, queda en la bitácora)', '') : ''),
       '<button class="btn-primary-sm" onclick="CATALOGO.guardarSitio(this)">Guardar</button>');
-    m._id = id || ''; m._taller = x ? x.precioTaller : null; this.vistaSitio();
+    m._id = id || ''; this.vistaSitio();
+  },
+  _leerSitio() {
+    const g = i => { const e = document.getElementById(i); return e ? e.value : ''; };
+    return { manoObra: this.num(g('cat-f-mo')), movilizacion: this.num(g('cat-f-mov')), empaqueM: this.dec(g('cat-f-emp')), juegos: this.dec(g('cat-f-jue')), consumibles: this.num(g('cat-f-con')), precioFijo: this.num(g('cat-f-fijo')) };
   },
   vistaSitio() {
-    const m = document.getElementById('cat-modal'), mov = this.num(document.getElementById('cat-f-mov').value), fijo = this.num(document.getElementById('cat-f-fijo').value);
-    let taller = m._taller; const s = document.getElementById('cat-f-taller');
-    if (s) { const o = s.options[s.selectedIndex]; taller = o && o.dataset.p ? Number(o.dataset.p) : null; }
-    const v = document.getElementById('cat-f-vista');
-    if (fijo > 0) v.innerHTML = 'Precio en sitio: <b>' + UI.moneda(fijo) + '</b> (precio fijo)';
-    else v.innerHTML = taller != null ? 'Precio en sitio: <b>' + UI.moneda(taller + mov) + '</b> (taller ' + UI.moneda(taller) + ' + movilización ' + UI.moneda(mov) + ')' : '';
+    const x = this._leerSitio(), v = document.getElementById('cat-f-vista'), c = this.S.config;
+    if (x.precioFijo > 0) { v.innerHTML = 'Precio en sitio: <b>' + UI.moneda(x.precioFijo) + '</b> (precio fijo)'; return; }
+    if (!(x.manoObra || x.empaqueM || x.juegos || x.consumibles)) { v.innerHTML = ''; return; }
+    const r = this.calcSitio(x);
+    v.innerHTML = 'Precio en sitio: <b>' + UI.moneda(r.calc) + '</b><br><span style="font-size:11.5px">técnico ' + UI.moneda(x.manoObra) + ' + ' + c.margenMoPct + ' % = ' + UI.moneda(r.mo) + ' · materiales ' + UI.moneda(r.mat) + ' + ' + c.margenPct + ' % = ' + UI.moneda(r.matV) + ' · movilización ' + UI.moneda(x.movilizacion) + '</span>';
   },
   async guardarSitio(btn) {
     const m = document.getElementById('cat-modal'), g = i => { const e = document.getElementById(i); return e ? e.value : ''; };
-    const p = { id: m._id || undefined, codigoTaller: g('cat-f-taller'), movilizacion: this.num(g('cat-f-mov')), precioFijo: this.num(g('cat-f-fijo')), nota: g('cat-f-nota').trim(), motivo: g('cat-f-motivo').trim() };
+    const p = Object.assign({ id: m._id || undefined, codigoTaller: g('cat-f-taller'), nota: g('cat-f-nota').trim(), motivo: g('cat-f-motivo').trim() }, this._leerSitio());
     if (!p.id && !p.codigoTaller) { UI.toast('Elija el transformador', 'warn'); return; }
     await this._enviar('catalogoGuardarSitio', p, btn, 'Precio en sitio guardado');
   },
@@ -184,6 +203,13 @@ const CATALOGO = {
     if (pct === this.S.config.margenPct) { UI.toast('El margen ya es ese', 'warn'); return; }
     if (!UI.confirmar('¿Cambiar el margen de ' + this.S.config.margenPct + ' % a ' + pct + ' %? Se recalculan todos los precios de venta de materiales.')) return;
     await this._enviar('catalogoGuardarConfig', { margenPct: pct, motivo: (document.getElementById('cat-margen-motivo') || {}).value || '' }, btn, 'Margen actualizado');
+  },
+  async guardarMargenMo(btn) {
+    const pct = parseFloat(String(document.getElementById('cat-margen-mo').value).replace(',', '.'));
+    if (!isFinite(pct) || pct < 0 || pct > 300) { UI.toast('La utilidad debe estar entre 0 y 300', 'warn'); return; }
+    if (pct === this.S.config.margenMoPct) { UI.toast('La utilidad ya es esa', 'warn'); return; }
+    if (!UI.confirmar('¿Cambiar la utilidad sobre la mano de obra de ' + this.S.config.margenMoPct + ' % a ' + pct + ' %? Se recalculan los precios de mantenimiento en sitio.')) return;
+    await this._enviar('catalogoGuardarConfig', { margenMoPct: pct, motivo: (document.getElementById('cat-margen-mo-motivo') || {}).value || '' }, btn, 'Utilidad actualizada');
   },
   async sembrar(btn) {
     if (!UI.confirmar('¿Cargar el catálogo inicial (72 materiales del inventario del taller y los mantenimientos en sitio)?')) return;
